@@ -37,6 +37,7 @@ class _PilotHomeState extends State<PilotHome> {
   String? selectedId;
   int page = 0;
   bool busy = false;
+  bool modalOpen = false;
   String? message;
   Timer? timer;
 
@@ -52,7 +53,7 @@ class _PilotHomeState extends State<PilotHome> {
     super.initState();
     timer = Timer.periodic(const Duration(seconds: 20), (_) {
       final tv = selected;
-      if (mounted && !busy && tv != null &&
+      if (mounted && !busy && !modalOpen && tv != null &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(refresh(tv, silent: true));
       }
@@ -83,11 +84,17 @@ class _PilotHomeState extends State<PilotHome> {
       run(() async { await tv.refresh(); return 'Đã cập nhật ${tv.name}.'; }, silent: silent);
 
   Future<void> addTv() async {
-    final raw = await Navigator.of(context).push<String>(
-        MaterialPageRoute(builder: (_) => const PairScanner()));
+    if (busy || modalOpen) return;
+    modalOpen = true;
+    String? raw;
+    try {
+      raw = await Navigator.of(context).push<String>(
+          MaterialPageRoute(builder: (_) => const PairScanner()));
+    } finally { modalOpen = false; }
     if (!mounted || raw == null) return;
+    final qr = raw;
     await run(() async {
-      final invite = PilotInvite.parse(raw);
+      final invite = PilotInvite.parse(qr);
       final tv = await invite.pair();
       if (mounted) setState(() {
         tvs.removeWhere((old) => old.endpoint.deviceId == tv.endpoint.deviceId);
@@ -104,23 +111,37 @@ class _PilotHomeState extends State<PilotHome> {
     final description = type == 'RESET_TODAY'
       ? 'Đặt lại thời gian tính vào hạn mức hôm nay của ${tv.name}. Lịch sử xem vẫn được giữ.'
       : 'Áp dụng cho ${tv.name} hôm nay?';
-    final yes = await showDialog<bool>(context: context, builder: (context) =>
-      AlertDialog(title: Text(title), content: Text(description), actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Xác nhận')),
-      ]));
+    if (busy || modalOpen) return;
+    modalOpen = true;
+    bool? yes;
+    try {
+      yes = await showDialog<bool>(context: context, builder: (context) =>
+        AlertDialog(title: Text(title), content: Text(description), actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Xác nhận')),
+        ]));
+    } finally { modalOpen = false; }
     if (mounted && yes == true) await run(() => tv.command(type, payload));
   }
 
   Future<void> rename(PilotTv tv) async {
-    final controller = TextEditingController(text: tv.name);
-    final name = await showDialog<String>(context: context, builder: (context) =>
-      AlertDialog(title: const Text('Tên TV'), content: TextField(controller: controller, maxLength: 40),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Lưu')),
-        ]));
-    if (mounted && name != null && name.isNotEmpty) setState(() => tv.name = name);
+    if (busy || modalOpen) return;
+    modalOpen = true;
+    String value = tv.name;
+    String? name;
+    try {
+      name = await showDialog<String>(context: context, builder: (context) =>
+        AlertDialog(title: const Text('Tên TV'), content: TextFormField(initialValue: tv.name,
+            maxLength: 40, onChanged: (text) => value = text),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.pop(context, value.trim()), child: const Text('Lưu')),
+          ]));
+    } finally { modalOpen = false; }
+    if (mounted && name != null && name.isNotEmpty) {
+      final newName = name;
+      setState(() => tv.name = newName);
+    }
   }
 
   String status(PilotTv tv) => const {
