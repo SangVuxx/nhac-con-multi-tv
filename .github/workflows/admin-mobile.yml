@@ -1,0 +1,25 @@
+name: Admin Mobile Flutter foundation
+on:
+  pull_request:
+    paths:
+      - 'apps/admin-mobile/**'
+      - '.github/workflows/admin-mobile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  flutter-domain-and-analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/admin-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
