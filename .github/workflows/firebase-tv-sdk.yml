@@ -1,0 +1,63 @@
+name: TV Firebase SDK
+on:
+  push:
+    paths:
+      - 'apps/tv-android/**'
+      - '.github/workflows/firebase-tv-sdk.yml'
+  pull_request:
+    paths:
+      - 'apps/tv-android/**'
+      - '.github/workflows/firebase-tv-sdk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-firebase-development-variant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/tv-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify SDK and reject any real client config
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -f "$SDK_ROOT/platforms/android-35/android.jar"
+          test -x "$SDK_ROOT/build-tools/35.0.0/aapt"
+          test ! -e app/src/firebaseDebug/assets/google-services.json
+          ! git ls-files -- '*google-services.json' '*service-account*.json' | grep -q .
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile SDK bridge, run unit tests, lint and baseline build
+        run: ./gradlew testFirebaseDebugUnitTest lintFirebaseDebug assembleFirebaseDebug assembleDebug --no-daemon
+      - name: Assert offline/SDK APK separation
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          AAPT="$SDK_ROOT/build-tools/35.0.0/aapt"
+          OFFLINE=app/build/outputs/apk/debug/app-debug.apk
+          BRIDGE=app/build/outputs/apk/firebaseDebug/app-firebaseDebug.apk
+          test -f "$OFFLINE"
+          test -f "$BRIDGE"
+          "$AAPT" dump permissions "$OFFLINE" > /tmp/nhac-offline-perms
+          "$AAPT" dump permissions "$BRIDGE" > /tmp/nhac-bridge-perms
+          "$AAPT" dump xmltree "$BRIDGE" AndroidManifest.xml > /tmp/nhac-bridge-manifest
+          ! grep -q 'android.permission.INTERNET' /tmp/nhac-offline-perms
+          grep -q 'android.permission.INTERNET' /tmp/nhac-bridge-perms
+          ! grep -q 'com.google.firebase.provider.FirebaseInitProvider' /tmp/nhac-bridge-manifest
+          ! unzip -l "$OFFLINE" | grep -q 'assets/google-services.json'
+          ! unzip -l "$BRIDGE" | grep -q 'assets/google-services.json'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-firebase-sdk-test-results
+          path: |
+            apps/tv-android/app/build/test-results/
+            apps/tv-android/app/build/reports/
+          if-no-files-found: warn
+      # Deliberately do not publish a bridge APK with any production config.
