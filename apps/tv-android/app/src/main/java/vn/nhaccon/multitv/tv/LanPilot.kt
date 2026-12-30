@@ -34,7 +34,12 @@ import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.KeyManagerFactory
+import java.net.Socket
+import java.security.Principal
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
+import java.security.spec.ECGenParameterSpec
+import javax.net.ssl.X509KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -48,7 +53,7 @@ import javax.security.auth.x500.X500Principal
 internal object LanPilot {
     private val main = Handler(Looper.getMainLooper())
     private val random = SecureRandom()
-    private const val ALIAS = "nhaccon-lan-pilot-v1"
+    private const val ALIAS = "nhaccon-lan-pilot-ec-v2"
     private const val ACTOR = "lan-pilot-session"
     private const val MAX_FRAME = 8192
     @Volatile private var active: Session? = null
@@ -131,12 +136,10 @@ internal object LanPilot {
         val link = checkNotNull(manager.getLinkProperties(network)?.linkAddresses?.firstOrNull { privateV4(it.address) })
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!keyStore.containsAlias(ALIAS)) {
-            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore").apply {
-                initialize(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_DECRYPT)
-                    .setKeySize(2048)
+            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {
+                initialize(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
                     .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
-                    .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
                     .setCertificateSubject(X500Principal("CN=Nhac Con LAN Pilot"))
                     .setCertificateNotBefore(java.util.Date(0))
                     .setCertificateNotAfter(java.util.Date(2_524_608_000_000L))
@@ -144,19 +147,32 @@ internal object LanPilot {
                 generateKeyPair()
             }
         }
-        val km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keyStore, null) }
-        val tls = SSLContext.getInstance("TLSv1.2").apply { init(km.keyManagers, null, random) }
+        // Select this exact AndroidKeyStore identity rather than relying on the
+        // provider's generic alias discovery. Private key never leaves KeyStore.
+        val cert = keyStore.getCertificate(ALIAS) as X509Certificate
+        val key = keyStore.getKey(ALIAS, null) as PrivateKey
+        val km = object : X509KeyManager {
+            override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?) = null
+            override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?) = null
+            override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?) =
+                if (keyType == "EC") arrayOf(ALIAS) else null
+            override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?) =
+                if (keyType == "EC") ALIAS else null
+            override fun getCertificateChain(alias: String?) = if (alias == ALIAS) arrayOf(cert) else null
+            override fun getPrivateKey(alias: String?) = if (alias == ALIAS) key else null
+        }
+        val tls = SSLContext.getInstance("TLSv1.2").apply { init(arrayOf(km), null, random) }
         val server = tls.serverSocketFactory.createServerSocket() as SSLServerSocket
         try {
             server.enabledProtocols = arrayOf("TLSv1.2")
             // Require forward-secret authenticated encryption.
             server.enabledCipherSuites = server.supportedCipherSuites.filter {
-                it.startsWith("TLS_ECDHE_RSA_WITH_AES_") && it.contains("_GCM_")
+                it.startsWith("TLS_ECDHE_ECDSA_WITH_AES_") && it.contains("_GCM_")
             }.toTypedArray().also { check(it.isNotEmpty()) }
             server.bind(InetSocketAddress(link.address, 0), 4)
             server.soTimeout = 1000
             val s = Session(context, server, link.address, link.prefixLength, device(context),
-                digest(keyStore.getCertificate(ALIAS).encoded))
+                digest(cert.encoded))
             database(context).revokeController(ACTOR)
             active = s
             main.postDelayed({ if (active === s) stop(s) }, 3_600_000)
@@ -202,14 +218,21 @@ internal object LanPilot {
                     client = socket
                     socket.use {
                         try {
-                            if (!live() || !subnet(address, socket.inetAddress, prefix)) return@use
+                            if (!live() || !subnet(address, socket.inetAddress, prefix)) {
+                                android.util.Log.w("NhacConLanPilot", "Rejected non-LAN or expired peer")
+                                return@use
+                            }
                             socket.soTimeout = 5000
                             val deadline = SystemClock.elapsedRealtime() + 8000
                             // A watchdog bounds handshake even with slowly streamed bytes.
                             val close = Runnable { runCatching { socket.close() } }
                             main.postDelayed(close, 8000)
                             try {
-                                socket.startHandshake()
+                                try { socket.startHandshake() } catch (e: javax.net.ssl.SSLException) {
+                                    // TLS error only, before decoding any application data.
+                                    android.util.Log.w("NhacConLanPilot", "TLS handshake failed: ${e.javaClass.simpleName}: ${e.message}")
+                                    throw e
+                                }
                                 val buffer = java.io.ByteArrayOutputStream()
                                 val input = socket.inputStream
                                 while (buffer.size() < MAX_FRAME && SystemClock.elapsedRealtime() < deadline) {
