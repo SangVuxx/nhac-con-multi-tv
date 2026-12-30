@@ -10,6 +10,7 @@ import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.security.cert.CertificateException
 import java.util.UUID
+import java.util.Calendar
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
@@ -51,11 +52,28 @@ class LanPilotTest {
                 }
             }
             assertNull(request("status", invitation))
+            assertNull(request("usage", invitation))
             val pair = checkNotNull(request("pair", invitation))
             val credential = pair.getString("credential")
             assertNotEquals(invitation, credential)
             assertNull(request("pair", invitation))
             val initial = checkNotNull(request("status", credential))
+            assertEquals(1, initial.getInt("usage_report_v"))
+            val previous = checkNotNull(request("usage", credential)).getJSONObject("today").getLong("total_ms")
+            // Controlled fixture through the exact runtime Store, not simulated
+            // Admin data. Physical playback remains a separate acceptance step.
+            instrumentation.runOnMainSync {
+                val store = Store(instrumentation.targetContext)
+                val testClock = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 12) }
+                store.setEnabled("com.example.pilotvideo", true)
+                store.addUsage(25_000L, testClock, "com.example.pilotvideo")
+            }
+            val usage = checkNotNull(request("usage", credential))
+            assertEquals(7, usage.getJSONArray("days").length())
+            assertEquals(previous + 25_000L, usage.getJSONObject("today").getLong("total_ms"))
+            val apps = usage.getJSONObject("today").getJSONArray("apps")
+            assertTrue((0 until apps.length()).any { apps.getJSONObject(it).getString("package") == "com.example.pilotvideo" })
+            assertTrue(usage.toString().toByteArray(Charsets.UTF_8).size < 8192)
             val now = System.currentTimeMillis() / 1000
             val cmd = JSONObject().put("schema_version", 1).put("device_id", deviceId)
                 .put("command_id", UUID.randomUUID().toString()).put("issued_at", now)
@@ -68,6 +86,15 @@ class LanPilotTest {
             val replay = checkNotNull(request("command", credential, cmd))
             assertEquals(first.getInt("bonus"), replay.getInt("bonus"))
             assertNull(request("status", "wrong"))
+            assertNull(request("usage", "wrong"))
+            val reset = JSONObject(cmd.toString()).put("command_id", UUID.randomUUID().toString())
+                .put("type", "RESET_TODAY").put("payload", JSONObject())
+            val receipt = checkNotNull(request("command", credential, reset))
+            assertEquals("APPLIED", receipt.getString("outcome"))
+            assertEquals(0L, receipt.getLong("used_ms"))
+            assertEquals(previous + 25_000L, checkNotNull(request("usage", credential)).getJSONObject("today").getLong("total_ms"))
+            instrumentation.runOnMainSync { Store(instrumentation.targetContext).clearUsageHistory() }
+            assertEquals(0L, checkNotNull(request("usage", credential)).getJSONObject("today").getLong("total_ms"))
         } finally {
             instrumentation.runOnMainSync { LanPilot.stopValidation() }
         }

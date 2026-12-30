@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
+import 'usage_report.dart';
 
 class PilotInvite {
   final String host, pin, invitation, deviceId;
@@ -72,7 +73,9 @@ class PilotInvite {
       throw const FormatException('TV chưa cấp phiên.');
     }
     // Do not retain the one-use invitation once paired.
-    return PilotTv(PilotInvite(host, port, pin, '', deviceId), credential, state);
+    final tv = PilotTv(PilotInvite(host, port, pin, '', deviceId), credential, state);
+    await tv.refreshReport();
+    return tv;
   }
 }
 
@@ -90,16 +93,48 @@ class PilotTv {
   final String _credential;
   Map<String, dynamic> state;
   String name;
+  UsageReport? report;
+  bool reportFailed = false;
+  bool online = true;
+  DateTime lastSeen = DateTime.now();
+  DateTime? reportUpdatedAt;
+  bool get supportsReport => state['usage_report_v'] == 1;
   PilotTv(this.endpoint, this._credential, this.state) : name = 'TV ${endpoint.host}';
 
-  Future<void> refresh() async {
-    state = await endpoint.request({'op': 'status', 'token': _credential});
+  Future<void> refreshReport() async {
+    if (!supportsReport) {
+      report = null;
+      reportFailed = false;
+      return;
+    }
+    try {
+      final data = await endpoint.request({'op': 'usage', 'token': _credential});
+      report = UsageReport.decode(data);
+      reportFailed = false;
+      reportUpdatedAt = DateTime.now();
+    } catch (_) {
+      // An unavailable chart must not make a successful TV command appear failed.
+      reportFailed = true;
+    }
+  }
+
+  Future<void> refresh({bool includeReport = true}) async {
+    try {
+      state = await endpoint.request({'op': 'status', 'token': _credential});
+      online = true;
+      lastSeen = DateTime.now();
+    } catch (_) {
+      online = false;
+      reportFailed = true;
+      rethrow;
+    }
+    if (includeReport) await refreshReport();
   }
 
   Future<String> command(String type, [Map<String, dynamic> payload = const {}]) async {
     // Always refresh to use the TV's local day. If an acknowledgement is
     // lost, do not auto-resend a new command; show uncertain outcome.
-    await refresh();
+    await refresh(includeReport: false);
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final commandId = pilotUuid();
     final result = await endpoint.request({
@@ -120,6 +155,9 @@ class PilotTv {
       throw const FormatException('Không xác nhận được lệnh.');
     }
     state = result;
+    online = true;
+    lastSeen = DateTime.now();
+    await refreshReport();
     return result['outcome'] == 'APPLIED'
         ? 'TV đã xác nhận.'
         : 'TV từ chối: ${result['receipt_reason']}.';

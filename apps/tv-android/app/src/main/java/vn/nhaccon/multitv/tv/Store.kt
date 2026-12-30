@@ -151,8 +151,46 @@ class Store internal constructor(private val p: StorePreferences) {
         return true
     }
 
-    fun addUsage(ms: Long, now: Calendar) {
+    // Report collection is opt-in to the LAN pilot build. Keep the baseline
+    // behavior, daily quota and session logic unchanged.
+    private var reportPrunedDay: String? = null
+    private fun prepareHistory(edit: StorePreferences.Editor, now: Calendar) {
+        val today = GuardLogic.date(now)
+        if (reportPrunedDay != today) {
+            UsageHistory.expiredKeys(p.all, now).forEach { edit.remove(it) }
+        }
+        if (p.getString(UsageHistory.SINCE, null) == null) {
+            edit.putString(UsageHistory.SINCE, today)
+        }
+    }
+
+    internal fun initializeUsageHistory(now: Calendar = Calendar.getInstance()) {
+        if (!BuildConfig.LAN_PILOT || reportPrunedDay == GuardLogic.date(now)) return
         val edit = p.edit()
+        prepareHistory(edit, now)
+        edit.apply()
+        reportPrunedDay = GuardLogic.date(now)
+    }
+
+    internal fun clearUsageHistory(now: Calendar = Calendar.getInstance()) {
+        check(BuildConfig.LAN_PILOT)
+        val edit = p.edit()
+        p.all.keys.filter { it.startsWith(UsageHistory.PREFIX) }.forEach { edit.remove(it) }
+        edit.putString(UsageHistory.SINCE, GuardLogic.date(now))
+        edit.apply()
+        reportPrunedDay = GuardLogic.date(now)
+    }
+
+    internal fun usageHistory(now: Calendar): UsageHistory.Summary {
+        check(BuildConfig.LAN_PILOT)
+        initializeUsageHistory(now)
+        return UsageHistory.summarize(p.all, now)
+    }
+
+    fun addUsage(ms: Long, now: Calendar, reportPackage: String? = null) {
+        val edit = p.edit()
+        val report = BuildConfig.LAN_PILOT && ms > 0 && reportPackage != null && enabled(reportPackage)
+        if (report) prepareHistory(edit, now)
         if (sessionMinutes > 0) {
             val wall = now.timeInMillis
             val rest = restMinutes * 60_000L
@@ -165,8 +203,18 @@ class Store internal constructor(private val p: StorePreferences) {
         GuardLogic.split(now, ms) { day, delta ->
             val key = "used.$day"
             edit.putLong(key, p.getLong(key, 0) + delta)
+            if (report && delta > 0) {
+                val appsKey = UsageHistory.appsKey(day)
+                val known = p.getStringSet(appsKey, null).orEmpty()
+                val bucket = UsageHistory.bucket(known, checkNotNull(reportPackage))
+                val appKey = UsageHistory.appKey(day, bucket)
+                if (bucket != UsageHistory.OTHER && bucket !in known) edit.putStringSet(appsKey, known + bucket)
+                // Commit quota and report in the same SQLite transaction.
+                edit.putLong(appKey, p.getLong(appKey, 0) + delta)
+            }
         }
         edit.apply()
+        if (report) reportPrunedDay = GuardLogic.date(now)
     }
 
     fun grant(minutes: Int) {

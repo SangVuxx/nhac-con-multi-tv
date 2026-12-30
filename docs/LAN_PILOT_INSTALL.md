@@ -20,3 +20,11 @@ Trong Pull Request Pilot, mở Checks → Installable LAN pilot APKs → Artifac
 
 ## Giới hạn
 Chỉ LAN pilot, chưa sử dụng Firebase Spark thật, chưa có lịch nhóm, chỉnh đầy đủ cài đặt từ điện thoại, khám phá/mDNS, ghép nối P-256 lâu dài, lưu credentials an toàn, đồng bộ offline/cloud, kiểm thử đa TV vật lý hoặc bản phát hành ký chính thức. Không mở port trên router. Phiên bearer ngắn hạn có phạm vi hạn chế; không thay thế thiết kế P-256 dự kiến. Hạn mức mặc định TV Pilot 90 phút thay vì bản debug 2 phút. DB SQLite thử nghiệm dùng chung state/receipt với các điều khiển địa phương; phải đo hiệu năng trên TV thực tế.
+
+## v0.2.0 – Dashboard và thống kê sử dụng
+- Admin có Tổng quan, Thống kê và Thiết bị; chọn từng TV, xem hạn mức, đồng bộ tự động 20 giây khi Admin mở, điều khiển nhanh.
+- TV có báo cáo 7 ngày địa phương, thời gian được ghi nhận trên từng ứng dụng đã chọn quản lý. Chỉ ghi thời lượng các khoảng đang được bộ đếm GuardService tính; không thu URL, nội dung video, lịch sử tìm kiếm hoặc ứng dụng ngoài danh sách quản lý. Không suy diễn tổng thời gian bật TV.
+- Thời lượng được đo theo tick của dịch vụ hiện có và có thể dao động khi chuyển app nhanh. Báo cáo bắt đầu khi cài v0.2.0, không dựng lại lịch sử cũ. Ngày chưa có dữ liệu khác ngày 0 phút. Báo cáo lưu trên TV, tự dọn dữ liệu quá 7 ngày khi dịch vụ hoạt động hoặc khi mở báo cáo, tối đa 40 định danh/ngày; top 10 ứng dụng + nhóm khác giữ nguyên tổng.
+- Đặt lại hạn mức hôm nay không xóa báo cáo. Phụ huynh có thể xóa báo cáo tại TV → Cài đặt (Bố mẹ) → Hệ thống → Xóa lịch sử thống kê; không thay đổi hạn mức.
+- Admin v0.2.0 vẫn điều khiển TV Pilot cũ, nhưng biểu đồ yêu cầu APK TV v0.2.0. Kiểm thử: mở một app đã chọn trên Ace 2 khoảng 1–2 phút, đổi sang app thứ hai, xem biểu đồ trên Vivo X200 Pro; so sánh tổng với từng app; đặt lại hạn mức và kiểm tra lịch sử vẫn còn.
+- APK dùng khóa debug trên máy CI; nếu Android từ chối cập nhật vì khác chữ ký, không tự gỡ bản cũ. Gỡ bản Pilot làm mất cấu hình/dữ liệu thử nghiệm và phải ghép nối lại.

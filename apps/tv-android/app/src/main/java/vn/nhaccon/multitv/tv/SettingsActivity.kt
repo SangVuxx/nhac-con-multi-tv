@@ -349,6 +349,14 @@ class SettingsActivity : Activity() {
         }
         if (BuildConfig.LAN_PILOT) {
             row("Admin Mobile · Wi-Fi", "Kết nối   ›") { LanPilot.show(this) }
+            row("Xóa lịch sử thống kê", "7 ngày   ›") {
+                confirm("Xóa thống kê ứng dụng", "Xóa thời gian xem theo ứng dụng đã ghi nhận trên TV này. Không thay đổi hạn mức hiện tại.",
+                    "Xóa thống kê") {
+                    store.clearUsageHistory()
+                    closeConfirmation()
+                    Toast.makeText(this, "Đã xóa lịch sử thống kê", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         row("Quyền hệ thống", "Kiểm tra   ›") {
             startActivity(Intent(this, MainActivity::class.java).putExtra("permissions", true))
