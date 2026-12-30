@@ -67,5 +67,5 @@ fetches a typed server-only command, rejects cross-TV lookups, and checks revoke
 membership and TV. No actual local QR confirmation, Store mutation or receipt is
 performed; all fixture users/docs are discarded when the emulators stop. CI
 runs this separately (no live project, no emulator APK published). See
-`.github/workflows/android-firebase-emulator.yml`. Results are pending the
-Android runner; local workspace does not have Android SDK or an emulator.
+`.github/workflows/android-firebase-emulator.yml`. The Android API 30 test ran and passed (one instrumented test, covering all
+scenarios) in [CI 52705465422](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52705465422); #13 merged. Local workspace does not have Android SDK or an emulator.
