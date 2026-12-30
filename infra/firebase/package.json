@@ -1,0 +1,16 @@
+{
+  "name": "nhac-con-multi-tv-firebase-rules",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-nhac-con-multi-tv \"npm test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase": "11.10.0",
+    "firebase-tools": "14.16.0"
+  }
+}

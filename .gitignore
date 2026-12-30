@@ -38,3 +38,14 @@ captures/
 **/.env.*
 !**/.env.example
 !**/.env.template
+
+# Firebase: local configuration, credentials and emulator outputs
+**/node_modules/
+**/.firebase/
+**/.firebaserc
+**/firebase-export-*/
+**/google-services.json
+**/GoogleService-Info.plist
+**/firebase_options.dart
+**/*service-account*.json
+**/*serviceAccount*.json

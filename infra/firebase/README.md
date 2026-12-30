@@ -1,0 +1,24 @@
+# Firebase Spark — Security Rules foundation (gate A)
+
+**Không deploy lên project thật ở giai đoạn hiện tại.** Rules không có runtime client, không có toàn bộ policy/retention/account deletion. Không dùng production credentials trong CI.
+
+## Test local
+
+Cần Node 22, Java 21, npm; cài dependencies và tải Firestore Emulator (cần mạng lần đầu):
+
+```sh
+cd infra/firebase
+npm ci --no-audit --no-fund
+npm run test:emulator
+```
+
+Project `demo-nhac-con-multi-tv` chỉ chạy emulator loopback, không truy cập Firebase thật.
+Tests dùng mocked auth claims từ @firebase/rules-unit-testing để kiểm tra Rules, không phải test Firebase Auth SDK, TLS LAN, LocalTransport, Android persistence hoặc hệ thống Cloud production. CI workflow `Firebase Firestore rules` chạy cùng lệnh.
+
+## Chuẩn bị project Spark (chưa deploy)
+
+1. Truy cập https://console.firebase.google.com/ và dùng tài khoản của chủ dự án. Tạo project dành riêng cho app; giữ Spark, không liên kết Billing, Analytics tùy chọn không cần cho dự án.
+2. Xác nhận khu vực database trước khi tạo Firestore, chọn production/locked mode. Bật Firebase Authentication: email/password + Google (cấu hình signing SHA nếu sử dụng) và Anonymous cho TV, **không SMS**.
+3. Khi TV SDK/Mobile SDK sẵn sàng, đăng ký app Android TV `vn.nhaccon.multitv.tv`, Admin Mobile Android/iOS theo application ID được chốt, lấy file cấu hình SDK vào môi trường riêng. Không commit service-account JSON, token/password hoặc signing key. Firebase client config không phải khóa admin, vẫn không commit file định danh project trong repo public mặc định.
+4. Chưa triển khai Rules cho project thật nếu gate runtime/retention/secure local enrollment chưa qua. Không dùng test mode mở quyền, không bật Blaze, không deploy Functions/Cloud Run. Test và pilot riêng trước release. Không gửi mật khẩu Google cho người phát triển.
+5. Theo dõi Firestore Usage và Auth limits; hướng dẫn thông báo lỗi quota ngay trong Mobile, backoff thay vì polling liên tục. Xem [ADR-001](../../docs/FIREBASE_SPARK.md).

@@ -1,25 +1,19 @@
-# Trạng thái triển khai — v0.1.0-pre
+# Trạng thái triển khai — 30/12/2026 (Asia/Saigon)
 
-Ngày: 30/12/2026 (Asia/Saigon)
+## Đã hoàn thành trên main
+- Dự án độc lập Public theo xác nhận chủ dự án: `SangVuxx/nhac-con-multi-tv`, từ upstream `e79e0c26cbd08fc2de36356ca20bd64783e8e82d`. Giữ MIT/credit, app ID `vn.nhaccon.multitv.tv`, 26 Kotlin unit tests gốc dưới CI. Không thay đổi repository tác giả.
+- [PR #1](https://github.com/SangVuxx/nhac-con-multi-tv/pull/1) Android CI, build lint và APK debug; [PR #2](https://github.com/SangVuxx/nhac-con-multi-tv/pull/2) lõi 5 lệnh theo ngày (chưa nối runtime).
+- [CI main 42739f0](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52681986141) thành công: Android build/lint/unit, 33 Python tests, 19 JVM tests; APK debug có trong Artifacts. Chưa phải bản release, chưa thử TV vật lý.
+- Không mở quyền mạng TV trong baseline; không có Cloud bắt buộc.
 
-## Đã làm
-- Dự án độc lập từ upstream commit `e79e0c26cbd08fc2de36356ca20bd64783e8e82d`, giữ LICENSE và credit gốc; app ID `vn.nhaccon.multitv.tv`.
-- Nền tảng 65 tệp ứng dụng: 40 tệp giống nguyên bản theo byte, 25 tệp chỉ thay namespace/branding/version, bổ sung loại trừ app gốc trong danh sách app được quản lý. Không có thay đổi ngoài quy định tại lần so sánh baseline; giữ đủ 26 unit test Kotlin gốc.
-- Không thêm quyền Internet vào bản TV nền tảng.
-- Tạo workflow CI Android build/lint/test; artifact APK chỉ khi CI build thành công.
-- Hợp đồng v1 cho các lệnh Mobile/TV, policy validation, terminal receipt; mô hình giao dịch SQLite ở `tests/reference_processor.py`. 33/33 unit test Python chạy thành công trên workspace. Hai TV độc lập, chống retry trùng và sửa cấu hình đồng thời; rollback nếu không ghi được receipt.
+## Nhánh phát triển chưa kích hoạt runtime
+- [PR #8](https://github.com/SangVuxx/nhac-con-multi-tv/pull/8): SQLite transaction adapter. [CI](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682375800) và [Android instrumentation](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682375874) thành công; Store.kt, GuardService và Settings chưa chuyển sang cùng kho transactional.
+- [PR #9](https://github.com/SangVuxx/nhac-con-multi-tv/pull/9): lõi pairing QR. [CI](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682654081) thành công; chưa có UI QR, TLS, discovery, LAN endpoint hoặc credential persistence.
+- Chủ dự án đã duyệt Firebase Spark miễn phí, thay FastAPI/PostgreSQL trong kế hoạch v1. Cấu hình Rules/Emulator và contract Cloud đang được chuẩn bị độc lập, chỉ hỗ trợ 5 loại lệnh đã có lõi; chưa nối SDK vào app hoặc deploy project thật. Không coi việc tạo Rules là Cloud đã hoạt động.
 
-## Chưa hoàn thành / blocker
-- Android SDK 35/JDK17/Gradle chưa có đầy đủ trong workspace. Lệnh `./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon` dừng ngay khi tải Gradle 8.9 (Network is unreachable). Chưa chạy được 26 Kotlin test, lint, compile hoặc cài APK. Không đánh dấu M0 hoàn tất cho tới khi CI build/test đúng commit và thiết bị thực tế được nghiệm thu.
-- GitHub đích `SangVuxx/nhac-con-multi-tv` đã được chủ dự án chọn; cần xác nhận repo private mới tồn tại và cấp quyền ghi cho kết nối trước khi push. Không sửa repo tác giả hoặc các dự án khác.
-- Chưa triển khai runtime LAN, pairing/credential, Mobile Flutter, Cloud production. Mô hình SQLite chỉ dùng kiểm thử, không có server hay quyền điều khiển TV thật. Không mở network endpoint trước khi hoàn tất xác thực và persistence.
-- Chưa có Android TV/điện thoại thực tế được kết nối; chưa triển khai server có phí.
-
-## Thứ tự tiếp theo
-1. Đồng bộ GitHub riêng và chạy CI baseline, xử lý lỗi nếu có; preserve features đối chiếu.
-2. TV-02: thiết kế persistence transaction cho trạng thái và receipt, test migration và offline; port contract sang Kotlin có regression test.
-3. TV-03/04: pairing bằng QR/token một lần, xác nhận trên TV, identity/TLS, LAN transport; không hardcode secret.
-4. MOB-01/02: tạo Flutter Admin Mobile và ghép nối TV thực, kiểm tra hai thiết bị không Internet.
-5. Cloud auth, PostgreSQL/WS và dual route chỉ sau LAN gate; tiến hành theo kế hoạch đầy đủ.
-
-Các mốc là dự kiến, không tự gắn tag ổn định hoặc publish APK trước khi nghiệm thu.
+## Gate kế tiếp
+1. Nghiệm thu hồi quy baseline trên TV thật; tích hợp SQLite với mọi local writers, migration/rollback và durable receipt (TV-02).
+2. Ghép nối QR/trust local, TLS và LAN endpoint trên cùng processor; test offline (TV-03/04).
+3. Flutter Admin Mobile và settings parity, group, app catalog và báo cáo (MOB-01/02/03).
+4. Firebase enrollment/UID binding đã xác nhận tại TV, cloud transport SDK với fresh membership check, transactional replay, dual route, kiểm thử Emulator và pilot Spark.
+5. Giữ hạn mức riêng TV, lịch nhóm; export/xóa và quota gate; không Billing hoặc publish APK release trước phê duyệt/nghiệm thu.
