@@ -41,3 +41,31 @@ The `firebaseDebug` development variant isolates SDK dependencies and network pe
 - Close terminates Firestore and deletes named app object; future consent workflow must stop pending operations before closing. No sign-out on close (preserve TV UID). No write to Store/GuardService, no command execution, no receipt upload until durable state/ACK gate.
 
 Pending: secure pairing/credential registry (#9), local SQLite persistence integration (#8), UI consent and lifecycle, queue listener/pagination and budget/backoff, durable receipt/snapshot publication, real Android SDK emulator/TV tests, app Admin Flutter. Production connection has now passed a read-only REST smoke probe; no production app data, Rules deployment, enrollment, valid command execution, Android device test or Admin Mobile integration is implied. See [evidence](FIREBASE_PRODUCTION_SMOKE.md).
+
+## Android SDK emulator integration (development gate C)
+
+The optional `-PfirebaseEmulatorTests` creates a separate app ID
+`vn.nhaccon.multitv.tv.emulator`, with hard-coded synthetic demo-project options
+and both SDK endpoints pointing to Android emulator host loopback (10.0.2.2).
+The production config reader is disabled in that variant; no real config asset
+is shared. Normal debug/release and firebaseDebug do not permit this emulator
+entrypoint. Cleartext network security exception is scoped to that emulator
+address only.
+
+On a private Android API 30 emulator and SDK 35 build machine, start both Firebase
+emulators via the pinned Node tools (Java 21). From `infra/firebase`:
+
+```sh
+npm ci --no-audit --no-fund
+./node_modules/.bin/firebase emulators:exec --only auth,firestore --project demo-nhac-con-multi-tv   'cd ../../apps/tv-android && ./gradlew -PfirebaseEmulatorTests connectedFirebaseEmulatorAndroidTest --no-daemon'
+```
+
+The instrumented test creates verified owner/admin fixtures via Auth Emulator,
+obtains separate TV UIDs via the real Android bridge, rejects enrollment without
+an offer, enrolls two TVs via transactions, replays an enrollment idempotently,
+fetches a typed server-only command, rejects cross-TV lookups, and checks revoked
+membership and TV. No actual local QR confirmation, Store mutation or receipt is
+performed; all fixture users/docs are discarded when the emulators stop. CI
+runs this separately (no live project, no emulator APK published). See
+`.github/workflows/android-firebase-emulator.yml`. Results are pending the
+Android runner; local workspace does not have Android SDK or an emulator.

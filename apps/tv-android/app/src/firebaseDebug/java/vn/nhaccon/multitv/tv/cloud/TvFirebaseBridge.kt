@@ -14,6 +14,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.Source
+import vn.nhaccon.multitv.tv.BuildConfig
 import vn.nhaccon.multitv.tv.control.DailyWireCodec
 import java.util.UUID
 
@@ -39,6 +40,7 @@ internal class TvFirebaseBridge private constructor(
         // Call only from a locally approved development/enrollment flow.
         @Synchronized
         fun open(context: Context): TvFirebaseBridge {
+            check(!BuildConfig.FIREBASE_EMULATOR_TEST) { "Production config unavailable in test variant" }
             val appContext = context.applicationContext
             val raw = appContext.assets.open(CONFIG_FILE).bufferedReader(Charsets.UTF_8).use {
                 val buffer = CharArray(128 * 1024 + 1)
@@ -56,17 +58,42 @@ internal class TvFirebaseBridge private constructor(
                 .setProjectId(config.projectId).setApplicationId(config.googleAppId)
                 .setApiKey(config.apiKey).setGcmSenderId(config.senderId)
                 .build()
+            return initialize(appContext, options, APP_NAME)
+        }
+
+        // Only an explicitly enabled, separately named emulator APK has this gate.
+        // The only project/options are synthetic; all SDK services are routed to
+        // the emulator's host loopback BEFORE signing in or performing any reads.
+        @Synchronized
+        internal fun openForEmulatorTest(context: Context): TvFirebaseBridge {
+            check(BuildConfig.FIREBASE_EMULATOR_TEST &&
+                context.packageName == "vn.nhaccon.multitv.tv.emulator") { "Emulator-only build required" }
+            val options = FirebaseOptions.Builder()
+                .setProjectId("demo-nhac-con-multi-tv")
+                .setApplicationId("1:1234567890:android:deadbeef")
+                .setApiKey("demo-test-only")
+                .build()
+            return initialize(context.applicationContext, options, "tv-test-" + UUID.randomUUID(), true)
+        }
+
+        private fun initialize(
+            appContext: Context, options: FirebaseOptions, appName: String, emulator: Boolean = false
+        ): TvFirebaseBridge {
             // Fail rather than silently attach to another active session/project.
-            check(FirebaseApp.getApps(appContext).none { it.name == APP_NAME }) {
+            check(FirebaseApp.getApps(appContext).none { it.name == appName }) {
                 "Cloud bridge already open"
             }
-            val firebaseApp = FirebaseApp.initializeApp(appContext, options, APP_NAME)
+            val firebaseApp = FirebaseApp.initializeApp(appContext, options, appName)
             try {
                 val auth = FirebaseAuth.getInstance(firebaseApp)
                 val db = FirebaseFirestore.getInstance(firebaseApp)
                 db.firestoreSettings = FirebaseFirestoreSettings.Builder(db.firestoreSettings)
                     .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
                     .build()
+                if (emulator) {
+                    auth.useEmulator("10.0.2.2", 9099)
+                    db.useEmulator("10.0.2.2", 8080)
+                }
                 return TvFirebaseBridge(firebaseApp, auth, db)
             } catch (failure: Exception) {
                 firebaseApp.delete()
