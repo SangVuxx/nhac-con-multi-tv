@@ -16,7 +16,7 @@ import javax.net.ssl.X509TrustManager
 
 @RunWith(AndroidJUnit4::class)
 class LanPilotTest {
-    @Test fun actualKeystoreTlsPairingAndReplay() {
+    @Test fun actualPinnedTlsPairingAndReplay() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         var qr = ""
         instrumentation.runOnMainSync {
@@ -41,6 +41,8 @@ class LanPilotTest {
                 val req = JSONObject().put("op", op).put("token", token)
                 if (command != null) req.put("command", command)
                 (tls.socketFactory.createSocket(host, port.toInt()) as SSLSocket).use { socket ->
+                    socket.useClientMode = true
+                    socket.enabledProtocols = arrayOf("TLSv1.2")
                     socket.soTimeout = 7000
                     socket.startHandshake()
                     socket.outputStream.write((req.toString() + "\n").toByteArray(Charsets.UTF_8))

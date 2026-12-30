@@ -12,7 +12,7 @@ Trong Pull Request Pilot, mở Checks → Installable LAN pilot APKs → Artifac
 ## Ghép nối và test
 1. Cùng Wi-Fi/LAN riêng, IPv4 cùng subnet, không guest Wi-Fi cách ly thiết bị, không VPN. TV bật giờ tự động.
 2. Trên TV: Cài đặt → nhập mã phụ huynh theo quy tắc hiện tại → Hệ thống → Admin Mobile · Wi-Fi → Bật phiên thử. Chỉ quét QR của chính TV; không gửi ảnh QR.
-3. Trên điện thoại: Thêm TV → quét QR trong 2 phút. QR dùng một lần; TV pin chứng chỉ TLS, sau đó cấp token RAM tối đa 60 phút. Có thể đóng hộp QR, không dừng phiên.
+3. Trên điện thoại: Thêm TV → quét QR trong 2 phút. QR dùng một lần; Admin xác minh chứng chỉ TLS tạm thời của TV từ QR, sau đó cấp token RAM tối đa 60 phút. Có thể đóng hộp QR, không dừng phiên.
 4. Mở YouTube và xem ít phút; làm mới Admin, đối chiếu số đã dùng/còn lại. Thử +15 phút, tạm khóa và bỏ tạm khóa, ghi nhận trạng thái thực. Miễn hạn mức không vô hiệu khung giờ/tạm khóa. Đặt lại hôm nay và kết thúc nghỉ phải được xác nhận.
 5. Lặp lại ghép nối TV thứ hai; kiểm tra cộng giờ vào TV A không ảnh hưởng B.
 6. Trên TV vào lại Admin Mobile · Wi-Fi → Dừng phiên, xác nhận điện thoại không còn điều khiển được. Phiên cũng tự hết hạn, không khôi phục sau khi TV/điện thoại khởi động lại/ứng dụng bị hệ điều hành dừng. Kết nối lại cần QR mới.

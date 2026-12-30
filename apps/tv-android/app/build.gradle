@@ -81,6 +81,17 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
+    sourceSets {
+        debug.java.srcDir 'src/noLanPilot/java'
+        release.java.srcDir 'src/noLanPilot/java'
+        firebaseDebug.java.srcDir 'src/noLanPilot/java'
+        if (firebaseEmulatorTests) {
+            firebaseEmulator.java.srcDir 'src/noLanPilot/java'
+        }
+        if (transactionalStoreTests) {
+            transactionDebug.java.srcDir 'src/noLanPilot/java'
+        }
+    }
     if (firebaseEmulatorTests) {
         testBuildType 'firebaseEmulator'
         sourceSets {
@@ -100,7 +111,8 @@ android {
     kotlinOptions { jvmTarget = '17' }
 }
 dependencies {
-    implementation 'com.google.zxing:core:3.5.3'
+    lanPilotImplementation 'com.google.zxing:core:3.5.3'
+    lanPilotImplementation 'org.bouncycastle:bcpkix-jdk18on:1.78.1'
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'

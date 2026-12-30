@@ -10,8 +10,6 @@ import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.view.WindowManager
 import android.widget.ImageView
@@ -34,12 +32,13 @@ import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
-import java.net.Socket
-import java.security.Principal
-import java.security.PrivateKey
-import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
-import javax.net.ssl.X509KeyManager
+import java.math.BigInteger
+import java.util.Date
+import javax.net.ssl.KeyManagerFactory
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -53,7 +52,7 @@ import javax.security.auth.x500.X500Principal
 internal object LanPilot {
     private val main = Handler(Looper.getMainLooper())
     private val random = SecureRandom()
-    private const val ALIAS = "nhaccon-lan-pilot-ec-v2"
+    private const val ALIAS = "nhaccon-lan-pilot-session-v3"
     private const val ACTOR = "lan-pilot-session"
     private const val MAX_FRAME = 8192
     @Volatile private var active: Session? = null
@@ -134,36 +133,30 @@ internal object LanPilot {
         check(!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
             (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)))
         val link = checkNotNull(manager.getLinkProperties(network)?.linkAddresses?.firstOrNull { privateV4(it.address) })
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (!keyStore.containsAlias(ALIAS)) {
-            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {
-                initialize(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
-                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
-                    .setCertificateSubject(X500Principal("CN=Nhac Con LAN Pilot"))
-                    .setCertificateNotBefore(java.util.Date(0))
-                    .setCertificateNotAfter(java.util.Date(2_524_608_000_000L))
-                    .build())
-                generateKeyPair()
-            }
+        // Pilot identity is ephemeral, not a long-term device credential. The
+        // key pair and self-signed certificate live only in process memory;
+        // the administrator verifies the exact new certificate from the QR.
+        val pair = KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"), random)
+        }.generateKeyPair()
+        val subject = X500Principal("CN=Nhac Con LAN Pilot")
+        val wall = System.currentTimeMillis()
+        val cert = JcaX509CertificateConverter().getCertificate(
+            JcaX509v3CertificateBuilder(subject, BigInteger(128, random).setBit(127),
+                Date(wall - 86_400_000), Date(wall + 86_400_000), subject, pair.public)
+                .build(JcaContentSignerBuilder("SHA256withECDSA").build(pair.private)))
+        cert.verify(pair.public)
+        val pass = token().toCharArray()
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(ALIAS, pair.private, pass, arrayOf(cert))
         }
-        // Select this exact AndroidKeyStore identity rather than relying on the
-        // provider's generic alias discovery. Private key never leaves KeyStore.
-        val cert = keyStore.getCertificate(ALIAS) as X509Certificate
-        val key = keyStore.getKey(ALIAS, null) as PrivateKey
-        val km = object : X509KeyManager {
-            override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?) = null
-            override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?) = null
-            override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?) =
-                if (keyType == "EC") arrayOf(ALIAS) else null
-            override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?) =
-                if (keyType == "EC") ALIAS else null
-            override fun getCertificateChain(alias: String?) = if (alias == ALIAS) arrayOf(cert) else null
-            override fun getPrivateKey(alias: String?) = if (alias == ALIAS) key else null
-        }
-        val tls = SSLContext.getInstance("TLSv1.2").apply { init(arrayOf(km), null, random) }
+        val km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keyStore, pass) }
+        pass.fill('\u0000')
+        val tls = SSLContext.getInstance("TLS").apply { init(km.keyManagers, null, random) }
         val server = tls.serverSocketFactory.createServerSocket() as SSLServerSocket
         try {
+            server.useClientMode = false
             server.enabledProtocols = arrayOf("TLSv1.2")
             // Require forward-secret authenticated encryption.
             server.enabledCipherSuites = server.supportedCipherSuites.filter {
@@ -222,6 +215,7 @@ internal object LanPilot {
                                 android.util.Log.w("NhacConLanPilot", "Rejected non-LAN or expired peer")
                                 return@use
                             }
+                            socket.useClientMode = false
                             socket.soTimeout = 5000
                             val deadline = SystemClock.elapsedRealtime() + 8000
                             // A watchdog bounds handshake even with slowly streamed bytes.
