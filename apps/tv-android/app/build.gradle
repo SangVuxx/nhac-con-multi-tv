@@ -3,6 +3,7 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def transactionalStoreTests = providers.gradleProperty('transactionalStoreTests').isPresent()
 android {
     namespace 'vn.nhaccon.multitv.tv'
     compileSdk 35
@@ -12,6 +13,8 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
+        buildConfigField 'boolean', 'TRANSACTIONAL_STORE', 'false'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     def credentials = rootProject.file('signing/password')
     if (credentials.exists()) {
@@ -36,6 +39,14 @@ android {
             matchingFallbacks = ['debug']
             debuggable true
         }
+        if (transactionalStoreTests) {
+            transactionDebug {
+                initWith debug
+                applicationIdSuffix '.transaction'
+                matchingFallbacks = ['debug']
+                buildConfigField 'boolean', 'TRANSACTIONAL_STORE', 'true'
+            }
+        }
         release {
             buildConfigField 'int', 'TRIAL_MINUTES', '90'
             if (credentials.exists()) signingConfig signingConfigs.localTv
@@ -44,6 +55,7 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
+    if (transactionalStoreTests) testBuildType 'transactionDebug'
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -53,6 +65,8 @@ android {
 }
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     firebaseDebugImplementation platform('com.google.firebase:firebase-bom:34.1.0')
     firebaseDebugImplementation 'com.google.firebase:firebase-auth'
     firebaseDebugImplementation 'com.google.firebase:firebase-firestore'

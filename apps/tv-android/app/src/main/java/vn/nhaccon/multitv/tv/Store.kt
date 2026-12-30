@@ -2,12 +2,17 @@ package vn.nhaccon.multitv.tv
 
 import android.content.Context
 import android.os.SystemClock
+import vn.nhaccon.multitv.tv.control.StorePreferences
 import java.util.Calendar
 
-class Store(context: Context) {
+class Store internal constructor(private val p: StorePreferences) {
     // Keep short, artificial test limits out of the family's daily totals.
-    private val p = context.getSharedPreferences(
-        if (BuildConfig.DEBUG) "trial-${BuildConfig.TRIAL_MINUTES}" else "guard", Context.MODE_PRIVATE)
+    constructor(context: Context) : this(StorePreferences.open(context,
+        if (BuildConfig.DEBUG) "trial-${BuildConfig.TRIAL_MINUTES}" else "guard"))
+
+    // Future authenticated dispatcher must use this same adapter and main-thread
+    // serialization. No network entrypoint or controller registration here.
+    internal fun dailyCommandStore(now: Calendar) = p.commandStore(now)
     private fun option(key: String, default: Int, allowed: List<Int>) =
         p.getInt(key, default).takeIf { it in allowed } ?: default
     private fun save(key: String, v: Int) = p.edit().putInt(key, v).apply()

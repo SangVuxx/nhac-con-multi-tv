@@ -150,6 +150,13 @@ public class DailyCommandTest {
             fail(IllegalStateException.class,()->run(s,cmd(DailyCommand.Type.GRANT_MINUTES,60,null)));
             equal(s.state.bonusMinutes,Integer.MAX_VALUE-361);equal(s.receipts.size(),0);
         });
+        test("restored receipt validates status and identifiers",()->{
+            MemoryStore s=new MemoryStore(); DailyCommand c=cmd(DailyCommand.Type.FREE_TODAY,null,null);
+            DailyCommandProcessor.Receipt r=run(s,c);
+            DailyCommandProcessor.Receipt restored=DailyCommandProcessor.Receipt.restore(r.deviceId,r.commandId,r.outcome,r.reason,r.policyRevision,r.finishedAt);
+            equal(restored.finishedAt,r.finishedAt);
+            fail(IllegalArgumentException.class,()->DailyCommandProcessor.Receipt.restore(A,c.commandId,DailyCommandProcessor.Outcome.APPLIED,DailyCommandProcessor.Reason.EXPIRED,2,NOW));
+        });
         System.out.println(passed+" JVM command tests passed");
     }
 }
