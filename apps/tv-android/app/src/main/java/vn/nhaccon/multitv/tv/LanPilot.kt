@@ -102,7 +102,7 @@ internal object LanPilot {
     }
 
     private fun showQr(activity: Activity, s: Session) {
-        val code = "nc1|${s.address.hostAddress}|${s.server.localPort}|${s.pin}|${s.invite}|${s.id}"
+        val code = s.qr()
         val matrix = QRCodeWriter().encode(code, BarcodeFormat.QR_CODE, 480, 480)
         val pixels = IntArray(480 * 480) { i -> if (matrix[i % 480, i / 480]) Color.BLACK else Color.WHITE }
         val bitmap = Bitmap.createBitmap(pixels, 480, 480, Bitmap.Config.ARGB_8888)
@@ -172,12 +172,24 @@ internal object LanPilot {
         s.credential = null
         runCatching { s.server.close() }
         runCatching { s.client?.close() }
-        database(s.context).revokeController(ACTOR)
+        // The in-memory token is already invalidated even if persistence fails.
+        runCatching { database(s.context).revokeController(ACTOR) }
+    }
+
+    // Local instrumentation seam. There is no exported activity or intent for this.
+    internal fun beginValidation(context: Context): String {
+        check(BuildConfig.LAN_PILOT && BuildConfig.DEBUG && Looper.myLooper() == Looper.getMainLooper())
+        return start(context.applicationContext).qr()
+    }
+    internal fun stopValidation() {
+        check(BuildConfig.LAN_PILOT && BuildConfig.DEBUG && Looper.myLooper() == Looper.getMainLooper())
+        active?.let(::stop)
     }
 
     private class Session(val context: Context, val server: SSLServerSocket, val address: InetAddress,
                           val prefix: Int, val id: String, val pin: String) {
         val invite = token()
+        fun qr() = "nc1|${address.hostAddress}|${server.localPort}|$pin|$invite|$id"
         private val start = SystemClock.elapsedRealtime()
         @Volatile var credential: String? = null
         @Volatile var client: SSLSocket? = null

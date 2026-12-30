@@ -6,7 +6,8 @@ plugins {
 // Explicitly enabled only for the isolated Android + Firebase Emulator Suite CI job.
 def firebaseEmulatorTests = providers.gradleProperty('firebaseEmulatorTests').isPresent()
 def transactionalStoreTests = providers.gradleProperty('transactionalStoreTests').isPresent()
-if (firebaseEmulatorTests && transactionalStoreTests) {
+def lanPilotTests = providers.gradleProperty('lanPilotTests').isPresent()
+if ([firebaseEmulatorTests, transactionalStoreTests, lanPilotTests].count { it } > 1) {
     throw new GradleException('Choose one isolated instrumentation variant at a time')
 }
 android {
@@ -90,6 +91,7 @@ android {
         }
     }
     if (transactionalStoreTests) testBuildType 'transactionDebug'
+    if (lanPilotTests) testBuildType 'lanPilot'
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
