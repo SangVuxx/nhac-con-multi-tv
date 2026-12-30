@@ -247,7 +247,7 @@ class _DashboardState extends State<Dashboard> {
           for (final n in [15, 30, 60])
             OutlinedButton(onPressed: canSend ? () => send(tv, DailyAction.grantMinutes, minutes: n) : null, child: Text('+$n phút')),
           OutlinedButton(onPressed: canSend ? () => send(tv, DailyAction.freeToday) : null, child: const Text('Tự do hôm nay')),
-          OutlinedButton(onPressed: canSend ? () => send(tv, DailyAction.setManualLock, lock: s?.manualLock != true) : null,
+          OutlinedButton(onPressed: canSend ? () => send(tv, DailyAction.setManualLock, lock: !s.manualLock) : null,
             child: Text(s?.manualLock == true ? 'Bỏ tạm khóa' : 'Tạm khóa')),
           OutlinedButton(onPressed: canSend ? () => send(tv, DailyAction.resetToday) : null, child: const Text('Reset hôm nay')),
           OutlinedButton(onPressed: canSend ? () => send(tv, DailyAction.endBreak) : null, child: const Text('Kết thúc nghỉ mắt')),
