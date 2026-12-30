@@ -2,8 +2,8 @@
 
 ## Firebase Console (Spark)
 - Project display name/ID selected by owner: nhac-con-multi-tv. The user registered Android package `vn.nhaccon.multitv.tv`; downloaded client config has been verified for exact package and stored only in ignored local workspace, not committed.
-- Keep Spark (no Billing, Blaze, Functions, paid TTL/PITR/backup). Create one Firestore **Standard** database ID `(default)`, choose desired region (recommend Singapore `asia-southeast1` for Vietnam; location is not editable afterward). Select **production / locked** starting rules. Do not switch to open/test mode.
-- In Security > Authentication > Sign-in method: enable Email/Password (parent verification is required by Rules), Anonymous (separate TV Firebase UID). Google Sign-In can be configured later once release key fingerprint and parent flow are ready. Do not use SMS.
+- Console setup completed on 30/12/2026: Spark, one Firestore **Standard** database ID `(default)`, Singapore `asia-southeast1`, **production / locked** starting rules. No Billing/Blaze/Functions, TTL/PITR or scheduled backups. Do not switch to open/test mode.
+- Security > Authentication > Sign-in method: Email/Password and Anonymous are Enabled (verified in Console). Parent email verification is required by staged Rules; TV uses a separate anonymous UID. Google Sign-In can be configured later once release key fingerprint and parent flow are ready. Do not use SMS.
 - Do NOT deploy app rules to real project before persistence, local pairing/consent, authorization, retention/delete and end-to-end gate. Do not add service-account credentials. See [Spark ADR](FIREBASE_SPARK.md).
 
 Official docs:
@@ -40,4 +40,4 @@ The `firebaseDebug` development variant isolates SDK dependencies and network pe
 - `fetchServerCandidate`: checks TV Firebase identity, active immutable binding and device document, reads command exclusively from server, rejects cache/pending values, parses shared DailyWireCodec and rechecks active membership (owner creation already checked by Rules). A candidate is **not** an execution authorization: runtime must use local verified controller mapping and transactional processor with date/TTL.
 - Close terminates Firestore and deletes named app object; future consent workflow must stop pending operations before closing. No sign-out on close (preserve TV UID). No write to Store/GuardService, no command execution, no receipt upload until durable state/ACK gate.
 
-Pending: secure pairing/credential registry (#9), local SQLite persistence integration (#8), UI consent and lifecycle, queue listener/pagination and budget/backoff, durable receipt/snapshot publication, real Android SDK emulator/TV tests, app Admin Flutter. No direct production network call/test done at this stage.
+Pending: secure pairing/credential registry (#9), local SQLite persistence integration (#8), UI consent and lifecycle, queue listener/pagination and budget/backoff, durable receipt/snapshot publication, real Android SDK emulator/TV tests, app Admin Flutter. Production connection has now passed a read-only REST smoke probe; no production app data, Rules deployment, enrollment, valid command execution, Android device test or Admin Mobile integration is implied. See [evidence](FIREBASE_PRODUCTION_SMOKE.md).
