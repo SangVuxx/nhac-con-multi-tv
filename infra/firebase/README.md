@@ -4,7 +4,7 @@
 
 ## Test local
 
-Cần Node 22, Java 21, npm; cài dependencies và tải Firestore Emulator (cần mạng lần đầu):
+Cần Node 22, Java 21, npm; cài dependencies và tải Firestore Emulator (cần mạng lần đầu), Auth Emulator chạy cùng:
 
 ```sh
 cd infra/firebase
@@ -13,7 +13,7 @@ npm run test:emulator
 ```
 
 Project `demo-nhac-con-multi-tv` chỉ chạy emulator loopback, không truy cập Firebase thật.
-Tests dùng mocked auth claims từ @firebase/rules-unit-testing để kiểm tra Rules, không phải test Firebase Auth SDK, TLS LAN, LocalTransport, Android persistence hoặc hệ thống Cloud production. CI workflow `Firebase Firestore rules` chạy cùng lệnh.
+15 test Rules dùng mocked auth claims từ @firebase/rules-unit-testing. Thêm 1 test Auth + Firestore Emulator qua SDK thật: đăng ký parent email/password, xác minh email bằng fixture OOB code local, anonymous TV, hai TV riêng, enrollment, command/receipt, snapshot, revoke/isolation. Receipt trong test là fixture, chưa qua Android TV processor. Không test Google Sign-In/iOS thật, TLS LAN, LocalTransport, Android persistence hoặc Cloud production. CI workflow `Firebase Firestore rules` chạy cùng lệnh (cả hai emulator).
 
 ## Chuẩn bị project Spark (chưa deploy)
 
