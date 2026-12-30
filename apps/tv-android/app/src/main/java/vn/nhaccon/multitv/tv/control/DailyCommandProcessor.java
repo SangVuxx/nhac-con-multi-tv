@@ -18,9 +18,26 @@ public final class DailyCommandProcessor {
         public final long policyRevision, finishedAt;
 
         Receipt(DailyCommand c, Outcome outcome, Reason reason, long revision, long finishedAt) {
-            this.deviceId = c.deviceId; this.commandId = c.commandId;
-            this.outcome = outcome; this.reason = reason;
+            this(c.deviceId, c.commandId, outcome, reason, revision, finishedAt);
+        }
+
+        private Receipt(String deviceId, String commandId, Outcome outcome, Reason reason, long revision, long finishedAt) {
+            this.deviceId = DailyCommand.canonicalUuid(deviceId);
+            this.commandId = DailyCommand.canonicalUuid(commandId);
+            this.outcome = Objects.requireNonNull(outcome);
+            this.reason = Objects.requireNonNull(reason);
+            if (revision < 0 || revision > 9007199254740991L || finishedAt < 0 || finishedAt > 253402300799L)
+                throw new IllegalArgumentException("Invalid persisted receipt");
+            if ((outcome == Outcome.APPLIED) != (reason == Reason.OK)
+                    || (outcome == Outcome.EXPIRED) != (reason == Reason.EXPIRED))
+                throw new IllegalArgumentException("Invalid receipt status");
             this.policyRevision = revision; this.finishedAt = finishedAt;
+        }
+
+        /** For restoring a receipt from the local transaction journal, not from a network peer. */
+        public static Receipt restore(String deviceId, String commandId, Outcome outcome, Reason reason,
+                                      long revision, long finishedAt) {
+            return new Receipt(deviceId, commandId, outcome, reason, revision, finishedAt);
         }
     }
 
