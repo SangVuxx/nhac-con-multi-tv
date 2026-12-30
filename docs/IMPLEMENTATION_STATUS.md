@@ -10,7 +10,9 @@
 ## Nhánh phát triển chưa kích hoạt runtime
 - [PR #8](https://github.com/SangVuxx/nhac-con-multi-tv/pull/8): SQLite transaction adapter. [CI](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682375800) và [Android instrumentation](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682375874) thành công; Store.kt, GuardService và Settings chưa chuyển sang cùng kho transactional.
 - [PR #9](https://github.com/SangVuxx/nhac-con-multi-tv/pull/9): lõi pairing QR. [CI](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682654081) thành công; chưa có UI QR, TLS, discovery, LAN endpoint hoặc credential persistence.
-- Chủ dự án đã duyệt Firebase Spark miễn phí, thay FastAPI/PostgreSQL trong kế hoạch v1. Rules/Emulator và codec Cloud chỉ hỗ trợ 5 loại lệnh đã có lõi; chưa nối SDK vào app hoặc deploy project thật. Thêm một test tích hợp Auth + Firestore SDK Emulator với tài khoản fixture và hai anonymous TV, tổng 16/16 Firebase tests đạt local; không coi receipt fixture là TV đã thi hành.
+- Chủ dự án đã duyệt Firebase Spark miễn phí, thay FastAPI/PostgreSQL trong kế hoạch v1. Rules/Emulator và codec Cloud chỉ hỗ trợ 5 loại lệnh đã có lõi; chưa nối SDK vào app hoặc deploy project thật. [PR #11](https://github.com/SangVuxx/nhac-con-multi-tv/pull/11) đã merge: thêm test tích hợp Auth + Firestore SDK Emulator với tài khoản fixture và hai anonymous TV, tổng 16/16 Firebase tests đạt CI; không coi receipt fixture là TV đã thi hành.
+
+- Android Firebase SDK gate phát triển: biến thể `firebaseDebug` tách khỏi debug/release offline, parser config và bridge SDK nội bộ (không có entrypoint), kiểm tra server-only. Chủ dự án đã đăng ký project Spark + Android; file client config giữ private/ignored. Xem [hướng dẫn](ANDROID_FIREBASE_SETUP.md).
 
 ## Gate kế tiếp
 1. Nghiệm thu hồi quy baseline trên TV thật; tích hợp SQLite với mọi local writers, migration/rollback và durable receipt (TV-02).
