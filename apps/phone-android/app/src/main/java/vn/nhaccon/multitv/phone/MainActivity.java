@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int tab;
-    private TextView serviceStatus;
+    private TextView serviceStatus, lanStatus;
     private final EnumMap<Policy.Group, TextView> metrics = new EnumMap<>(Policy.Group.class);
     private final EnumMap<Policy.Group, ProgressBar> bars = new EnumMap<>(Policy.Group.class);
 
@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
         @Override public void run() { if (tab == 0) refreshOverview(); handler.postDelayed(this, 1500); }
     };
     private void render() {
-        metrics.clear(); bars.clear(); serviceStatus = null;
+        metrics.clear(); bars.clear(); serviceStatus = null; lanStatus = null;
         screen = column(); screen.setBackgroundColor(BG);
         if (Build.VERSION.SDK_INT >= 35) {
             screen.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -90,7 +90,7 @@ public final class MainActivity extends Activity {
         LinearLayout status = card();
         status.addView(text("Trạng thái quản lý", 17, INK, true));
         serviceStatus = text("", 15, BLUE, true); status.addView(serviceStatus);
-        status.addView(text("Chỉ ghi nhận thời lượng của ứng dụng đã được xác nhận. Không đọc nội dung, tin nhắn, vị trí; không upload.",14,MUTED,false));
+        status.addView(text("Chỉ ghi nhận thời lượng của ứng dụng đã được xác nhận. Không đọc nội dung, tin nhắn, vị trí. Chỉ chia sẻ báo cáo khi bạn bật phiên Admin Wi-Fi.",14,MUTED,false));
         gap(status,8);
         action(status, "1. Cấp quyền truy cập sử dụng" + (Access.usage(this) ? " ✓" : ""), false,
                 () -> settings(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
@@ -113,6 +113,13 @@ public final class MainActivity extends Activity {
         });
         action(status, "Dừng giới hạn", false, () -> { stopService(new Intent(this, PhoneGuardService.class)); refreshOverview(); });
         addCard(status);
+        LinearLayout lan=card();
+        lan.addView(text("Admin qua Wi-Fi",17,INK,true));
+        lanStatus=text(PhoneLan.status(),14,BLUE,true);lan.addView(lanStatus);
+        lan.addView(text("Bạn quyết định ai được xem báo cáo và đổi hạn mức. Phiên hết hạn sau tối đa 60 phút.",13,MUTED,false));
+        action(lan,"Ghép nối / quản lý phiên",true,()->PhoneLan.show(this));
+        action(lan,"Dừng phiên Admin",false,()->{PhoneLan.stop();refreshOverview();});
+        addCard(lan);
         heading("Hạn mức hôm nay");
         for (Policy.Group g : Policy.Group.values()) {
             LinearLayout c = card();
@@ -132,11 +139,13 @@ public final class MainActivity extends Activity {
     }
     private void refreshOverview() {
         if (serviceStatus != null) serviceStatus.setText(PhoneGuardService.running ? "● Đang hoạt động · " + store.approvedCount() + " app đã chọn" : "○ Chưa hoạt động");
-        Ledger.Day day = store.ledger.day(LocalDate.now());
+        if(lanStatus!=null)lanStatus.setText(PhoneLan.status());
+        LocalDate today=LocalDate.now();
+        Ledger.Day day = store.ledger.day(today);
         for (Policy.Group g : Policy.Group.values()) {
-            long used = day.group(g), quota = Policy.budgetMillis(store.limit(g));
+            long used = day.group(g), quota = Policy.budgetMillis(store.effectiveLimit(today,g));
             TextView v = metrics.get(g);
-            if (v != null) v.setText("Đã dùng " + format(used) + " / " + store.limit(g) + " phút\nCòn " + format(Math.max(0,quota-used)));
+            if (v != null) v.setText("Đã dùng " + format(used) + " / " + store.effectiveLimit(today,g) + " phút (gốc "+store.limit(g)+", thêm "+store.bonus(today,g)+")\nCòn " + format(Math.max(0,quota-used)));
             ProgressBar bar = bars.get(g);
             if (bar != null) bar.setProgress(quota == 0 ? 1000 : (int)Math.min(1000, used * 1000 / quota));
         }
