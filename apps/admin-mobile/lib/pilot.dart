@@ -4,6 +4,9 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'lan_pilot.dart';
 import 'usage_report.dart';
 import 'usage_widgets.dart';
+import 'phone_snapshot.dart';
+import 'phone_widgets.dart';
+import 'package:flutter/services.dart';
 
 void main() => runApp(const PilotApp());
 
@@ -74,7 +77,7 @@ class _PilotHomeState extends State<PilotHome> {
       if (mounted && !silent) setState(() => message = result);
     } catch (_) {
       if (mounted) setState(() => message =
-          'Không nhận được xác nhận từ TV. Kiểm tra Wi-Fi và phiên ghép nối, rồi làm mới trạng thái trước khi thử lại.');
+          'Không nhận được xác nhận từ thiết bị. Kiểm tra Wi-Fi và phiên ghép nối, rồi làm mới trạng thái trước khi thử lại.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -124,6 +127,43 @@ class _PilotHomeState extends State<PilotHome> {
     if (mounted && yes == true) await run(() => tv.command(type, payload));
   }
 
+  Future<void> editPhone(PilotTv tv,PhoneBudget budget,PhoneSnapshot expected) async {
+    if(busy||modalOpen||!tv.online)return;
+    modalOpen=true;
+    String value=budget.base.toString();
+    int? result;
+    try{
+      result=await showDialog<int>(context:context,builder:(context)=>StatefulBuilder(builder:(context,update){
+        final n=int.tryParse(value);
+        final valid=n!=null&&n>=0&&n<=1440;
+        return AlertDialog(title:Text('Hạn mức ${budget.group.label}'),
+          content:Column(mainAxisSize:MainAxisSize.min,children:[
+            TextFormField(initialValue:value,keyboardType:TextInputType.number,
+              inputFormatters:[FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(4)],
+              decoration:const InputDecoration(labelText:'Phút mỗi ngày (0–1440)'),
+              onChanged:(text)=>update(()=>value=text)),
+            const SizedBox(height:10),const Text('Áp dụng cho mọi ngày; giờ bổ sung hôm nay và hạn mức từng app vẫn giữ.'),
+          ]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Hủy')),
+            FilledButton(onPressed:valid?()=>Navigator.pop(context,n):null,child:const Text('Xác nhận'))]);
+      }));
+    }finally{modalOpen=false;}
+    if(mounted&&result!=null){final minutes=result;await run(()=>tv.phoneCommand(budget.group,minutes,false,expected));}
+  }
+
+  Future<void> grantPhone(PilotTv tv,PhoneBudget budget,int minutes,PhoneSnapshot expected) async {
+    if(busy||modalOpen||!tv.online)return;
+    modalOpen=true;
+    bool? confirmed;
+    try{
+      confirmed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+        title:Text('Thêm $minutes phút ${budget.group.label}'),
+        content:Text('Chỉ áp dụng ngày ${expected.date} trên ${tv.name}. Hạn mức riêng từng app vẫn giữ.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Hủy')),
+          FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Xác nhận'))]));
+    }finally{modalOpen=false;}
+    if(mounted&&confirmed==true)await run(()=>tv.phoneCommand(budget.group,minutes,true,expected));
+  }
+
   Future<void> rename(PilotTv tv) async {
     if (busy || modalOpen) return;
     modalOpen = true;
@@ -131,7 +171,7 @@ class _PilotHomeState extends State<PilotHome> {
     String? name;
     try {
       name = await showDialog<String>(context: context, builder: (context) =>
-        AlertDialog(title: const Text('Tên TV'), content: TextFormField(initialValue: tv.name,
+        AlertDialog(title: const Text('Tên thiết bị'), content: TextFormField(initialValue: tv.name,
             maxLength: 40, onChanged: (text) => value = text),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
@@ -172,7 +212,7 @@ class _PilotHomeState extends State<PilotHome> {
         value: tv.endpoint.deviceId,
         icon: const Icon(Icons.expand_more_rounded),
         items: tvs.map((item) => DropdownMenuItem(value: item.endpoint.deviceId,
-          child: Row(children: [const Icon(Icons.tv_rounded, size: 20), const SizedBox(width: 10),
+          child: Row(children: [Icon(item.isPhone ? Icons.smartphone_rounded : Icons.tv_rounded, size: 20), const SizedBox(width: 10),
             Expanded(child: Text(item.name, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)))]))).toList(),
         onChanged: busy ? null : (value) {
@@ -272,16 +312,28 @@ class _PilotHomeState extends State<PilotHome> {
     Column(children: [
       const Icon(Icons.tv_rounded, size: 48, color: Color(0xff166b62)),
       const SizedBox(height: 16),
-      Text('Chưa có TV', style: Theme.of(context).textTheme.headlineSmall),
+      Text('Chưa có thiết bị', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
-      const Text('Trên TV, mở Cài đặt → Hệ thống → Admin Mobile · Wi-Fi. Bật phiên thử rồi quét QR.',
+      const Text('Trên TV, bật Admin Mobile · Wi-Fi. Trên Phone, bắt đầu giới hạn rồi chọn Admin qua Wi-Fi. Quét QR để ghép nối.',
         textAlign: TextAlign.center),
       const SizedBox(height: 18),
-      FilledButton.icon(onPressed: busy ? null : addTv, icon: const Icon(Icons.qr_code_scanner), label: const Text('Thêm TV')),
+      FilledButton.icon(onPressed: busy ? null : addTv, icon: const Icon(Icons.qr_code_scanner), label: const Text('Thêm thiết bị')),
     ]),
   ));
 
   Widget overview(PilotTv tv) {
+    if(tv.isPhone) {
+      final snapshot=tv.phoneSnapshot;
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        deviceSelector(tv),const SizedBox(height:14),
+        if(!tv.online) const Padding(padding:EdgeInsets.only(bottom:12),child:Text('Đang hiển thị dữ liệu cũ. Làm mới trước khi điều chỉnh.')),
+        if(snapshot!=null) PhoneOverview(snapshot:snapshot,enabled:!busy&&tv.online&&snapshot.monitoring,
+          onLimit:(budget)=>unawaited(editPhone(tv,budget,snapshot)),
+          onGrant:(budget,minutes)=>unawaited(grantPhone(tv,budget,minutes,snapshot))),
+        const SizedBox(height:12),
+        Text('Phiên Wi-Fi tối đa 60 phút; có thể dừng trên Phone. Đồng bộ mỗi 20 giây khi Admin mở.',style:Theme.of(context).textTheme.bodySmall),
+      ]);
+    }
     final report = tv.report;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       deviceSelector(tv),
@@ -313,6 +365,15 @@ class _PilotHomeState extends State<PilotHome> {
   }
 
   Widget statistics(PilotTv tv) {
+    if(tv.isPhone) {
+      final snapshot=tv.phoneSnapshot;
+      return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        deviceSelector(tv),const SizedBox(height:16),
+        if(!tv.online)const Padding(padding:EdgeInsets.only(bottom:12),child:Text('Dữ liệu từ lần cập nhật trước.')),
+        if(snapshot!=null)PhoneReportPanel(snapshot:snapshot)
+          else const Text('Chưa có thống kê Phone.'),
+      ]);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       deviceSelector(tv),
       const SizedBox(height: 16),
@@ -336,12 +397,12 @@ class _PilotHomeState extends State<PilotHome> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Expanded(child: Text('${tvs.length} thiết bị đã ghép nối', style: Theme.of(context).textTheme.titleMedium)),
-        FilledButton.icon(onPressed: busy ? null : addTv, icon: const Icon(Icons.add), label: const Text('Thêm TV')),
+        FilledButton.icon(onPressed: busy ? null : addTv, icon: const Icon(Icons.add), label: const Text('Thêm thiết bị')),
       ]),
       const SizedBox(height: 14),
       for (final tv in tvs) ...[
         Card(child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
-          const Icon(Icons.tv_rounded, size: 32, color: Color(0xff166b62)),
+          Icon(tv.isPhone ? Icons.smartphone_rounded : Icons.tv_rounded, size: 32, color: const Color(0xff166b62)),
           const SizedBox(width: 12),
           Expanded(child: InkWell(onTap: busy ? null : () {
             setState(() { selectedId = tv.endpoint.deviceId; page = 0; });
@@ -352,7 +413,7 @@ class _PilotHomeState extends State<PilotHome> {
             const SizedBox(height: 5),
             connection(tv),
           ]))),
-          IconButton(tooltip: 'Đổi tên TV', onPressed: busy ? null : () => rename(tv), icon: const Icon(Icons.edit_outlined)),
+          IconButton(tooltip: 'Đổi tên thiết bị', onPressed: busy ? null : () => rename(tv), icon: const Icon(Icons.edit_outlined)),
           PopupMenuButton<String>(enabled: !busy,
             onSelected: (action) {
               if (action == 'refresh') unawaited(refresh(tv));
@@ -367,7 +428,7 @@ class _PilotHomeState extends State<PilotHome> {
         ]))),
         const SizedBox(height: 10),
       ],
-      Text('Bỏ khỏi danh sách chỉ xóa phiên trên điện thoại. Dừng quyền điều khiển tại mục Admin Mobile trên TV.',
+      Text('Bỏ khỏi danh sách chỉ xóa phiên trên điện thoại. Dừng quyền điều khiển tại TV hoặc Phone.',
         style: Theme.of(context).textTheme.bodySmall),
     ]);
   }
@@ -382,7 +443,7 @@ class _PilotHomeState extends State<PilotHome> {
           IconButton(onPressed: busy || tv == null ? null : () => refresh(tv),
             tooltip: 'Làm mới', icon: const Icon(Icons.refresh_rounded)),
           IconButton(onPressed: busy ? null : addTv,
-            tooltip: 'Thêm TV', icon: const Icon(Icons.qr_code_scanner_rounded)),
+            tooltip: 'Thêm thiết bị', icon: const Icon(Icons.qr_code_scanner_rounded)),
           const SizedBox(width: 6),
         ]),
       bottomNavigationBar: NavigationBar(selectedIndex: page,
@@ -421,7 +482,7 @@ class _PairScannerState extends State<PairScanner> {
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('Quét QR ghép nối')),
       body: Column(children: [
-        const Padding(padding: EdgeInsets.all(16), child: Text('Đưa camera vào mã QR đang hiển thị trên TV. Không quét mã từ người khác.')),
+        const Padding(padding: EdgeInsets.all(16), child: Text('Đưa camera vào mã QR đang hiển thị trên TV hoặc Phone. Không quét mã từ người khác.')),
         Expanded(child: MobileScanner(onDetect: (capture) {
           if (done) return;
           for (final barcode in capture.barcodes) {

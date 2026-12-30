@@ -30,3 +30,6 @@ APK debug: `apps/phone-android/app/build/outputs/apk/debug/app-debug.apk`; hoặ
 
 ## Tiếp theo – v0.4
 Dùng chung Admin với TV, nhận diện loại thiết bị, ghép nối QR có xác minh TLS và consent, đọc thống kê nhóm/app, cập nhật policy có ACK, xử lý ngắt phiên và chống replay. Hạn mức riêng theo thiết bị, có thể thiết lập PIN quản trị phù hợp nhưng luôn có cách dừng minh bạch. Firebase Spark là giai đoạn sau khi LAN được nghiệm thu. Không dùng credential thật/test fixture public.
+
+## v0.4 LAN extension
+The v0.3 no-network statements above apply only to v0.3. v0.4 adds INTERNET and ACCESS_NETWORK_STATE solely for explicit LAN TLS pairing. Start local monitoring, then Tổng quan → Admin qua Wi-Fi → Ghép nối, approve and scan using Admin v0.4 on the same private Wi-Fi. Phone shows session state in app and notification. Sessions use certificates/tokens only in RAM, max 60 minutes; stop monitoring, stop session, or change network revokes access. Never expose ports or share QR images. Reports and group limits only; no remote enrollment of new apps and no cloud traffic. Read docs/PHONE_ROADMAP.md for scope and test gates.

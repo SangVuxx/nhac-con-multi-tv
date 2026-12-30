@@ -4,13 +4,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <queries>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
         <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>
         <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="smsto"/></intent>
     </queries>
-    <application android:theme="@style/AppTheme" android:label="Nhắc Con Phone" android:allowBackup="false" android:dataExtractionRules="@xml/no_data_transfer" android:supportsRtl="true" android:icon="@drawable/phone_icon">
+    <application android:theme="@style/AppTheme" android:label="Nhắc Con Phone" android:allowBackup="false" android:dataExtractionRules="@xml/no_data_transfer" android:usesCleartextTraffic="false" android:supportsRtl="true" android:icon="@drawable/phone_icon">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

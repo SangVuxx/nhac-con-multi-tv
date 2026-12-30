@@ -32,9 +32,9 @@ jobs:
           "$BT/apksigner" verify --verbose dist/nhac-con-phone.apk
           "$BT/aapt" dump badging dist/nhac-con-phone.apk > /tmp/phone-badging.txt
           sed -n '1,15p' /tmp/phone-badging.txt
-          grep -F "package: name='vn.nhaccon.multitv.phone.pilot' versionCode='3'" /tmp/phone-badging.txt
+          grep -F "package: name='vn.nhaccon.multitv.phone.pilot' versionCode='4'" /tmp/phone-badging.txt
           "$BT/aapt" dump permissions dist/nhac-con-phone.apk
-          ! "$BT/aapt" dump permissions dist/nhac-con-phone.apk | grep -E "android.permission.(INTERNET|QUERY_ALL_PACKAGES|READ_SMS|RECORD_AUDIO|CAMERA|ACCESS_FINE_LOCATION|BIND_ACCESSIBILITY_SERVICE)"
+          ! "$BT/aapt" dump permissions dist/nhac-con-phone.apk | grep -E "android.permission.(QUERY_ALL_PACKAGES|READ_SMS|RECORD_AUDIO|CAMERA|ACCESS_FINE_LOCATION|BIND_ACCESSIBILITY_SERVICE)"
           sha256sum dist/nhac-con-phone.apk
       - uses: actions/upload-artifact@v4
         with:

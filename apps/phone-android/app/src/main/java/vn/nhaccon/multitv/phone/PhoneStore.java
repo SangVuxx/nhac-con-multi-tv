@@ -7,8 +7,8 @@ import java.time.LocalDate;
 import java.util.*;
 
 /** Used on the main thread by the Activity and the local service, in the same process.
- * No backup, network, content, or location. */
-final class PhoneStore {
+ * Data stays local except explicit LAN report snapshots. No content or location. */
+final class PhoneStore implements RemotePolicy.State {
     private static PhoneStore instance;
     static PhoneStore get(Context c) {
         if (instance == null) instance = new PhoneStore(c.getApplicationContext());
@@ -18,10 +18,18 @@ final class PhoneStore {
     private final EnumMap<Policy.Group, Integer> limits = new EnumMap<>(Policy.Group.class);
     private final Map<String, Policy.Rule> rules = new HashMap<>();
     final Ledger ledger = new Ledger();
+    private long revision;
+    private LocalDate bonusDay;
+    private final EnumMap<Policy.Group,Integer> bonuses = new EnumMap<>(Policy.Group.class);
     PhoneStore(Context c) {
         prefs = c.getSharedPreferences("local_usage_v1", Context.MODE_PRIVATE);
-        for (Policy.Group group : Policy.Group.values())
+        revision = Math.max(0, prefs.getLong("policy_revision",0));
+        try { bonusDay = LocalDate.parse(prefs.getString("bonus_day","")); }
+        catch (java.time.DateTimeException ignored) { bonusDay = null; }
+        for (Policy.Group group : Policy.Group.values()) {
             limits.put(group, Math.max(0, Math.min(1440, prefs.getInt("limit." + group.name(), group.defaultMinutes))));
+            bonuses.put(group, Math.max(0, Math.min(1440, prefs.getInt("bonus."+group.name(),0))));
+        }
         try {
             JSONObject all = new JSONObject(prefs.getString("rules", "{}"));
             Iterator<String> it = all.keys();
@@ -65,29 +73,57 @@ final class PhoneStore {
         } catch (JSONException ignored) { }
         prune();
     }
-    int limit(Policy.Group g) { return limits.get(g); }
-    void setLimit(Policy.Group g, int mins) {
+    @Override public long revision() { return revision; }
+    @Override public int limit(Policy.Group g) { return limits.get(g); }
+    @Override public int bonus(LocalDate date, Policy.Group g) {
+        return date.equals(bonusDay) ? bonuses.getOrDefault(g,0) : 0;
+    }
+    int effectiveLimit(LocalDate day, Policy.Group g) { return Math.min(1440,limit(g)+bonus(day,g)); }
+    private long nextRevision() { return Math.addExact(revision,1); }
+    @Override public void setLimit(Policy.Group g, int mins) {
         Policy.budgetMillis(mins);
-        limits.put(g, mins);
-        prefs.edit().putInt("limit." + g.name(), mins).apply();
+        if(limit(g)==mins) return;
+        long next=nextRevision();
+        if(!prefs.edit().putInt("limit."+g.name(),mins).putLong("policy_revision",next).commit())
+            throw new IllegalStateException("policy write failed");
+        limits.put(g,mins);revision=next;
+    }
+    /** Today's bonus is independent of the recurring base limit, and is never carried to a new day. */
+    @Override public boolean grant(LocalDate day, Policy.Group g, int minutes) {
+        if(!LocalDate.now().equals(day)||minutes<1||minutes>120||effectiveLimit(day,g)+minutes>1440) return false;
+        long next=nextRevision();
+        EnumMap<Policy.Group,Integer> updated=new EnumMap<>(Policy.Group.class);
+        SharedPreferences.Editor edit=prefs.edit().putString("bonus_day",day.toString()).putLong("policy_revision",next);
+        for(Policy.Group k:Policy.Group.values()) {
+            int value=bonus(day,k)+(k==g?minutes:0);
+            updated.put(k,value);edit.putInt("bonus."+k.name(),value);
+        }
+        if(!edit.commit()) throw new IllegalStateException("bonus write failed");
+        bonuses.clear();bonuses.putAll(updated);bonusDay=day;revision=next;
+        return true;
     }
     Policy.Rule rule(String pkg) { return rules.get(pkg); }
     boolean setRule(String pkg, Policy.Rule rule) {
-        if (rule == null) rules.remove(pkg);
+        Policy.Rule old=rules.get(pkg);
+        if (rule==null&&old==null) return true;
+        if (old!=null&&rule!=null&&old.group==rule.group&&old.appMinutes==rule.appMinutes) return true;
+        Map<String,Policy.Rule> updated=new HashMap<>(rules);
+        if(rule==null)updated.remove(pkg);
         else {
-            if (!rules.containsKey(pkg) && rules.size() >= 100) return false;
-            rules.put(pkg, rule);
+            if (!updated.containsKey(pkg)&&updated.size()>=100)return false;
+            updated.put(pkg,rule);
         }
-        JSONObject all = new JSONObject();
+        JSONObject all=new JSONObject();
         try {
-            for (Map.Entry<String, Policy.Rule> e : rules.entrySet()) {
-                JSONObject r = new JSONObject();
-                r.put("group", e.getValue().group.name());
-                r.put("appMinutes", e.getValue().appMinutes);
-                all.put(e.getKey(), r);
+            for(Map.Entry<String,Policy.Rule> e:updated.entrySet()) {
+                JSONObject r=new JSONObject();
+                r.put("group",e.getValue().group.name());r.put("appMinutes",e.getValue().appMinutes);all.put(e.getKey(),r);
             }
-            prefs.edit().putString("rules", all.toString()).apply();
-        } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+            long next=nextRevision();
+            if(!prefs.edit().putString("rules",all.toString()).putLong("policy_revision",next).commit())
+                throw new IllegalStateException("rule write failed");
+            rules.clear();rules.putAll(updated);revision=next;
+        } catch(JSONException impossible) {throw new IllegalStateException(impossible);}
         return true;
     }
     int approvedCount() { return rules.size(); }
@@ -97,7 +133,7 @@ final class PhoneStore {
         // If a highly unusual number of distinct apps has filled the report,
         // use the overflow bucket conservatively for an unlisted per-app cap.
         if (!day.apps.containsKey(pkg) && day.apps.size() >= Ledger.MAX_APPS) appUse = day.app("_other");
-        return Policy.remaining(rule, rule == null ? 0 : limit(rule.group), rule == null ? 0 : day.group(rule.group), appUse);
+        return Policy.remaining(rule, rule == null ? 0 : effectiveLimit(date,rule.group), rule == null ? 0 : day.group(rule.group), appUse);
     }
     void record(LocalDate day, String pkg, Policy.Rule rule, long elapsed) {
         if (elapsed <= 0) return;

@@ -16,7 +16,7 @@ public final class PhoneGuardService extends Service {
     private static final String CHANNEL = "visible_usage";
     private static final String STOP = "vn.nhaccon.multitv.phone.STOP";
     private static final int NOTIFICATION = 31;
-    static boolean running;
+    static volatile boolean running;
     static String noticePackage;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ForegroundTracker tracker = new ForegroundTracker();
@@ -43,16 +43,7 @@ public final class PhoneGuardService extends Service {
         if (intent == null || STOP.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         if (!Access.ready(this)) { stopSelf(); return START_NOT_STICKY; }
         try {
-            PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, PhoneGuardService.class).setAction(STOP),
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Notification notification = new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                    .setContentTitle("Nhắc Con Phone đang hoạt động")
-                    .setContentText("Chỉ đo thời gian ứng dụng đã xác nhận")
-                    .setContentIntent(open).setOngoing(true)
-                    .addAction(new Notification.Action.Builder(null, "Dừng", stop).build()).build();
+            Notification notification = notification(this);
             startForeground(NOTIFICATION, notification);
         } catch (RuntimeException denied) { stopSelf(); return START_NOT_STICKY; }
         if (!running) {
@@ -61,6 +52,20 @@ public final class PhoneGuardService extends Service {
             handler.post(tick);
         }
         return START_NOT_STICKY;
+    }
+    private static Notification notification(Context c) {
+        PendingIntent open=PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop=PendingIntent.getService(c,1,new Intent(c,PhoneGuardService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("Nhắc Con Phone đang hoạt động")
+                .setContentText(PhoneLan.enabled()?PhoneLan.status()+" · Nhấn để quản lý phiên":"Chỉ đo thời gian ứng dụng đã xác nhận")
+                .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Dừng",stop).build()).build();
+    }
+    @android.annotation.SuppressLint("MissingPermission") // Access.ready requires notifications, and this is an already running FGS.
+    static void connectionChanged(Context c) {
+        if(!running)return;
+        try{NotificationManager nm=c.getSystemService(NotificationManager.class);if(nm!=null)nm.notify(NOTIFICATION,notification(c));}
+        catch(RuntimeException ignored){}
     }
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -142,7 +147,7 @@ public final class PhoneGuardService extends Service {
         overlay = null; blockedPkg = null; noticePackage = null;
     }
     @Override public void onDestroy() {
-        running = false; handler.removeCallbacksAndMessages(null); removeOverlay();
+        running = false; PhoneLan.stop(); handler.removeCallbacksAndMessages(null); removeOverlay();
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }

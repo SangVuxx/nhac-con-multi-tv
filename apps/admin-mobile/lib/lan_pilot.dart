@@ -4,16 +4,18 @@ import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'usage_report.dart';
+import 'phone_snapshot.dart';
 
 class PilotInvite {
   final String host, pin, invitation, deviceId;
   final int port;
-  const PilotInvite(this.host, this.port, this.pin, this.invitation, this.deviceId);
+  final bool isPhone;
+  const PilotInvite(this.host, this.port, this.pin, this.invitation, this.deviceId, {this.isPhone=false});
 
   static PilotInvite parse(String text) {
     final p = text.trim().split('|');
-    if (p.length != 6 || p[0] != 'nc1') {
-      throw const FormatException('Mã QR không thuộc Nhắc Con TV Pilot.');
+    if (p.length != 6 || (p[0] != 'nc1' && p[0] != 'ncphone1')) {
+      throw const FormatException('Mã QR không thuộc Nhắc Con TV hoặc Phone.');
     }
     final ip = InternetAddress.tryParse(p[1]);
     final port = int.tryParse(p[2]);
@@ -27,7 +29,7 @@ class PilotInvite {
         !RegExp(r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$').hasMatch(p[5])) {
       throw const FormatException('Mã QR không hợp lệ hoặc không phải địa chỉ LAN.');
     }
-    return PilotInvite(p[1], port, p[3], p[4], p[5]);
+    return PilotInvite(p[1], port, p[3], p[4], p[5], isPhone:p[0]=='ncphone1');
   }
 
   Future<Map<String, dynamic>> request(Map<String, dynamic> request) async {
@@ -39,7 +41,7 @@ class PilotInvite {
     try {
       final cert = socket.peerCertificate;
       if (cert == null || sha256.convert(cert.der).toString() != pin) {
-        throw const FormatException('Chứng chỉ TV không khớp QR.');
+        throw const FormatException('Chứng chỉ thiết bị không khớp QR.');
       }
       socket.add(utf8.encode('${jsonEncode(request)}\n'));
       await socket.flush().timeout(const Duration(seconds: 5));
@@ -49,8 +51,9 @@ class PilotInvite {
           if (byte == 10) {
             final data = jsonDecode(utf8.decode(bytes));
             if (data is! Map<String, dynamic> ||
-                data['ok'] != true || data['device_id'] != deviceId) {
-              throw const FormatException('TV trả về dữ liệu không hợp lệ.');
+                data['ok'] != true || data['device_id'] != deviceId ||
+                (isPhone ? data['device_kind'] != 'phone' : data['device_kind'] == 'phone')) {
+              throw const FormatException('Thiết bị trả về dữ liệu không hợp lệ.');
             }
             return data;
           }
@@ -60,7 +63,7 @@ class PilotInvite {
           bytes.add(byte);
         }
       }
-      throw const FormatException('TV không trả lời. Phiên có thể đã hết hạn.');
+      throw const FormatException('Thiết bị không trả lời. Phiên có thể đã hết hạn.');
     } finally {
       socket.destroy();
     }
@@ -70,10 +73,10 @@ class PilotInvite {
     final state = await request({'op': 'pair', 'token': invitation});
     final credential = state.remove('credential');
     if (credential is! String || !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(credential)) {
-      throw const FormatException('TV chưa cấp phiên.');
+      throw const FormatException('Thiết bị chưa cấp phiên.');
     }
     // Do not retain the one-use invitation once paired.
-    final tv = PilotTv(PilotInvite(host, port, pin, '', deviceId), credential, state);
+    final tv = PilotTv(PilotInvite(host, port, pin, '', deviceId, isPhone:isPhone), credential, state);
     await tv.refreshReport();
     return tv;
   }
@@ -94,14 +97,20 @@ class PilotTv {
   Map<String, dynamic> state;
   String name;
   UsageReport? report;
+  PhoneSnapshot? phoneSnapshot;
+  bool get isPhone => endpoint.isPhone;
   bool reportFailed = false;
   bool online = true;
   DateTime lastSeen = DateTime.now();
   DateTime? reportUpdatedAt;
-  bool get supportsReport => state['usage_report_v'] == 1;
-  PilotTv(this.endpoint, this._credential, this.state) : name = 'TV ${endpoint.host}';
+  bool get supportsReport => !isPhone && state['usage_report_v'] == 1;
+  PilotTv(this.endpoint, this._credential, this.state)
+      : name = endpoint.isPhone ? 'Điện thoại ${endpoint.host}' : 'TV ${endpoint.host}' {
+    if(isPhone) phoneSnapshot=PhoneSnapshot.decode(state);
+  }
 
   Future<void> refreshReport() async {
+    if (isPhone) return;
     if (!supportsReport) {
       report = null;
       reportFailed = false;
@@ -120,7 +129,9 @@ class PilotTv {
 
   Future<void> refresh({bool includeReport = true}) async {
     try {
-      state = await endpoint.request({'op': 'status', 'token': _credential});
+      final next = await endpoint.request({'op': 'status', 'token': _credential});
+      if(isPhone) phoneSnapshot=PhoneSnapshot.decode(next);
+      state=next;
       online = true;
       lastSeen = DateTime.now();
     } catch (_) {
@@ -132,6 +143,7 @@ class PilotTv {
   }
 
   Future<String> command(String type, [Map<String, dynamic> payload = const {}]) async {
+    if(isPhone) throw const FormatException('Lệnh TV không áp dụng cho Phone.');
     // Always refresh to use the TV's local day. If an acknowledgement is
     // lost, do not auto-resend a new command; show uncertain outcome.
     await refresh(includeReport: false);
@@ -162,4 +174,30 @@ class PilotTv {
         ? 'TV đã xác nhận.'
         : 'TV từ chối: ${result['receipt_reason']}.';
   }
+  Future<String> phoneCommand(PhoneGroup group, int minutes, bool grant, PhoneSnapshot expected) async {
+    if(!isPhone) throw const FormatException('Lệnh Phone không áp dụng cho TV.');
+    final id=pilotUuid();
+    try {
+      final reply=await endpoint.request({
+        'op':'phone_command','token':_credential,
+        'command':{
+          'command_id':id,'type':grant?'GRANT_MINUTES':'SET_LIMIT',
+          'group':group.wire,'minutes':minutes,
+          'expected_revision':expected.revision,'date':expected.date,
+        },
+      });
+      if(reply['command_id']!=id||!['APPLIED','CONFLICT','REJECTED'].contains(reply['outcome'])) {
+        throw const FormatException('Không xác nhận được lệnh Phone.');
+      }
+      phoneSnapshot=PhoneSnapshot.decode(reply);
+      state=reply;online=true;lastSeen=DateTime.now();
+      if(reply['outcome']=='APPLIED') return 'Điện thoại đã xác nhận.';
+      if(reply['outcome']=='CONFLICT') return 'Cài đặt hoặc ngày đã đổi; xem trạng thái mới trước khi thử lại.';
+      return reply['receipt_reason']=='DAILY_CAP'?'Hạn mức vượt quá giới hạn ngày.':'Điện thoại từ chối; kiểm tra phiên.';
+    } catch (_) {
+      online=false;
+      rethrow; // No automatic resend of an uncertain grant.
+    }
+  }
+
 }
