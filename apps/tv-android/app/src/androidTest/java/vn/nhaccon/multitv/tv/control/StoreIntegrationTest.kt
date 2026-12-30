@@ -131,7 +131,7 @@ class StoreIntegrationTest {
         // Normal debug's build config stays false; the instrumentation workflow
         // explicitly builds the separate package with transactionalStoreTests.
         if (!BuildConfig.TRANSACTIONAL_STORE) return
-        assertEquals("vn.nhaccon.multitv.tv.transaction", context.packageName)
+        assertEquals(if (BuildConfig.LAN_PILOT) "vn.nhaccon.multitv.tv.pilot" else "vn.nhaccon.multitv.tv.transaction", context.packageName)
         val name = unique()
         seed(name)
         val state = TransactionalState.open(context, name)

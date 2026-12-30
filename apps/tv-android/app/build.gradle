@@ -6,7 +6,8 @@ plugins {
 // Explicitly enabled only for the isolated Android + Firebase Emulator Suite CI job.
 def firebaseEmulatorTests = providers.gradleProperty('firebaseEmulatorTests').isPresent()
 def transactionalStoreTests = providers.gradleProperty('transactionalStoreTests').isPresent()
-if (firebaseEmulatorTests && transactionalStoreTests) {
+def lanPilotTests = providers.gradleProperty('lanPilotTests').isPresent()
+if ([firebaseEmulatorTests, transactionalStoreTests, lanPilotTests].count { it } > 1) {
     throw new GradleException('Choose one isolated instrumentation variant at a time')
 }
 android {
@@ -20,6 +21,7 @@ android {
         versionName '0.1.0'
         buildConfigField 'boolean', 'FIREBASE_EMULATOR_TEST', 'false'
         buildConfigField 'boolean', 'TRANSACTIONAL_STORE', 'false'
+        buildConfigField 'boolean', 'LAN_PILOT', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     def credentials = rootProject.file('signing/password')
@@ -61,12 +63,33 @@ android {
                 buildConfigField 'boolean', 'TRANSACTIONAL_STORE', 'true'
             }
         }
+        // Installable LAN trial: isolated data and no production Firebase client.
+        lanPilot {
+            initWith debug
+            applicationIdSuffix '.pilot'
+            matchingFallbacks = ['debug']
+            buildConfigField 'boolean', 'LAN_PILOT', 'true'
+            buildConfigField 'boolean', 'TRANSACTIONAL_STORE', 'true'
+            buildConfigField 'int', 'TRIAL_MINUTES', '90'
+            versionNameSuffix '-lan-pilot'
+        }
         release {
             buildConfigField 'int', 'TRIAL_MINUTES', '90'
             if (credentials.exists()) signingConfig signingConfigs.localTv
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    sourceSets {
+        debug.java.srcDir 'src/noLanPilot/java'
+        release.java.srcDir 'src/noLanPilot/java'
+        firebaseDebug.java.srcDir 'src/noLanPilot/java'
+        if (firebaseEmulatorTests) {
+            firebaseEmulator.java.srcDir 'src/noLanPilot/java'
+        }
+        if (transactionalStoreTests) {
+            transactionDebug.java.srcDir 'src/noLanPilot/java'
         }
     }
     if (firebaseEmulatorTests) {
@@ -79,6 +102,14 @@ android {
         }
     }
     if (transactionalStoreTests) testBuildType 'transactionDebug'
+    if (lanPilotTests) testBuildType 'lanPilot'
+    packaging {
+        resources {
+            // Multi-release Bouncy Castle jars carry duplicate OSGi metadata.
+            // Exclude only this non-runtime manifest; retain license resources.
+            excludes += 'META-INF/versions/**/OSGI-INF/MANIFEST.MF'
+        }
+    }
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -87,6 +118,8 @@ android {
     kotlinOptions { jvmTarget = '17' }
 }
 dependencies {
+    lanPilotImplementation 'com.google.zxing:core:3.5.3'
+    lanPilotImplementation 'org.bouncycastle:bcpkix-jdk18on:1.78.1'
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'

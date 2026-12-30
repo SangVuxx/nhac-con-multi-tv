@@ -347,6 +347,9 @@ class SettingsActivity : Activity() {
                 Toast.makeText(this, if (done) R.string.reset_done else R.string.reset_new_date, Toast.LENGTH_SHORT).show()
             }
         }
+        if (BuildConfig.LAN_PILOT) {
+            row("Admin Mobile · Wi-Fi", "Kết nối   ›") { LanPilot.show(this) }
+        }
         row("Quyền hệ thống", "Kiểm tra   ›") {
             startActivity(Intent(this, MainActivity::class.java).putExtra("permissions", true))
         }

@@ -8,7 +8,8 @@ data class AppEntry(val pkg: String, val label: String)
 object AppRules {
     val defaults = setOf("com.google.android.youtube.tv", "com.google.android.youtube.tvkids",
         "com.google.android.youtube.tvmusic")
-    val protected = setOf("vn.nhaccon.multitv.tv", "com.ytguard.tv", "com.android.settings", "com.android.tv.settings", "android",
+    val protected = setOf("vn.nhaccon.multitv.tv", "vn.nhaccon.multitv.tv.pilot",
+        "vn.nhaccon.multitv.tv.transaction", "vn.nhaccon.multitv.tv.emulator", "com.ytguard.tv", "com.android.settings", "com.android.tv.settings", "android",
         "com.android.systemui", "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx")
     private val terms = listOf("youtube", "tube", "video", "netflix", "browser", "chrome", "puffin",
         "tvbro", "silk", "web")

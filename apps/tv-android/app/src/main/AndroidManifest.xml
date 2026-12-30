@@ -40,7 +40,7 @@
         <activity android:name=".LockActivity" android:exported="false"
             android:launchMode="singleTop" android:excludeFromRecents="true"
             android:enableOnBackInvokedCallback="false" tools:targetApi="33"
-            android:taskAffinity="vn.nhaccon.multitv.tv.lock" android:noHistory="true" />
+            android:taskAffinity="${applicationId}.lock" android:noHistory="true" />
         <activity android:name=".SettingsActivity" android:exported="false"
             android:noHistory="true" android:excludeFromRecents="true" />
         <service android:name=".GuardService" android:foregroundServiceType="specialUse"
