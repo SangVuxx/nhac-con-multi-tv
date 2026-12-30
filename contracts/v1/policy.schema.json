@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Multi-TV policy v1",
+  "type": "object",
+  "properties": {
+    "daily_limits": {
+      "type": "object",
+      "properties": {
+        "mon": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "multipleOf": 15
+        },
+        "tue": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "multipleOf": 15
+        },
+        "wed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "multipleOf": 15
+        },
+        "thu": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "multipleOf": 15
+        },
+        "fri": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "multipleOf": 15
+        },
+        "sat": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "multipleOf": 15
+        },
+        "sun": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "multipleOf": 15
+        }
+      },
+      "required": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun"
+      ],
+      "additionalProperties": false
+    },
+    "holiday_limit": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 360,
+      "multipleOf": 15
+    },
+    "holiday_mode": {
+      "enum": [
+        "off",
+        "today",
+        "extended"
+      ]
+    },
+    "blocked_windows": {
+      "type": "object",
+      "properties": {
+        "bed": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "start_minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1425,
+              "multipleOf": 15
+            },
+            "end_minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1425,
+              "multipleOf": 15
+            },
+            "skip_holiday": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled",
+            "start_minute",
+            "end_minute",
+            "skip_holiday"
+          ],
+          "additionalProperties": false
+        },
+        "noon": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "start_minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1425,
+              "multipleOf": 15
+            },
+            "end_minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1425,
+              "multipleOf": 15
+            },
+            "skip_holiday": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled",
+            "start_minute",
+            "end_minute",
+            "skip_holiday"
+          ],
+          "additionalProperties": false
+        },
+        "study": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "start_minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1425,
+              "multipleOf": 15
+            },
+            "end_minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1425,
+              "multipleOf": 15
+            },
+            "skip_holiday": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled",
+            "start_minute",
+            "end_minute",
+            "skip_holiday"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "bed",
+        "noon",
+        "study"
+      ],
+      "additionalProperties": false
+    },
+    "session_minutes": {
+      "enum": [
+        0,
+        15,
+        30,
+        45,
+        60
+      ]
+    },
+    "rest_minutes": {
+      "enum": [
+        1,
+        3,
+        5,
+        10
+      ]
+    },
+    "warning_minutes": {
+      "enum": [
+        0,
+        3,
+        5,
+        10
+      ]
+    },
+    "popup_seconds": {
+      "enum": [
+        3,
+        5,
+        8,
+        10
+      ]
+    },
+    "show_clock": {
+      "type": "boolean"
+    },
+    "clock_corner": {
+      "enum": [
+        "top_right",
+        "bottom_right",
+        "bottom_left",
+        "top_left"
+      ]
+    },
+    "clock_font_size": {
+      "enum": [
+        15,
+        19
+      ]
+    },
+    "clock_opacity_percent": {
+      "enum": [
+        30,
+        60,
+        90
+      ]
+    },
+    "clock_last_ten_only": {
+      "type": "boolean"
+    },
+    "expiry_action": {
+      "enum": [
+        "block",
+        "auto_home",
+        "soft_only"
+      ]
+    },
+    "sleep_seconds": {
+      "enum": [
+        0,
+        30,
+        60
+      ]
+    },
+    "reminder_index": {
+      "type": "integer",
+      "minimum": -1,
+      "maximum": 9,
+      "multipleOf": 1
+    }
+  },
+  "required": [
+    "daily_limits",
+    "holiday_limit",
+    "holiday_mode",
+    "blocked_windows",
+    "session_minutes",
+    "rest_minutes",
+    "warning_minutes",
+    "popup_seconds",
+    "show_clock",
+    "clock_corner",
+    "clock_font_size",
+    "clock_opacity_percent",
+    "clock_last_ten_only",
+    "expiry_action",
+    "sleep_seconds",
+    "reminder_index"
+  ],
+  "additionalProperties": false
+}
