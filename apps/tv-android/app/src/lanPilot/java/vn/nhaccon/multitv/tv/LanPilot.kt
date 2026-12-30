@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import org.json.JSONArray
 import org.json.JSONObject
 import vn.nhaccon.multitv.tv.control.DailyCommandProcessor
 import vn.nhaccon.multitv.tv.control.DailyWireCodec
@@ -261,7 +262,32 @@ internal object LanPilot {
                 .put("used_ms", today.usedMs).put("remaining_ms", if (today.free) JSONObject.NULL else today.remainingMs)
                 .put("free", today.free).put("manual_lock", store.manual)
                 .put("reason", store.reason(now, today)?.reason?.name ?: "NONE")
+                .put("usage_report_v", 1)
         }
+        private fun usageReport(): JSONObject {
+            val now = Calendar.getInstance()
+            val report = Store(context).usageHistory(now)
+            val pm = context.packageManager
+            fun label(id: String): String = runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(id, 0)).toString()
+            }.getOrDefault(id).replace(Regex("[\\p{Cntrl}]"), "").trim().take(40).ifEmpty { id.take(40) }
+            fun breakdown(value: UsageHistory.Breakdown): JSONObject {
+                val apps = JSONArray()
+                value.apps.forEach { app ->
+                    apps.put(JSONObject().put("label", label(app.id)).put("package", app.id).put("ms", app.ms))
+                }
+                return JSONObject().put("total_ms", value.totalMs).put("other_ms", value.otherMs).put("apps", apps)
+            }
+            val days = JSONArray()
+            report.days.forEach { day ->
+                days.put(JSONObject().put("date", day.date).put("ms", day.ms ?: JSONObject.NULL))
+            }
+            return JSONObject().put("ok", true).put("device_id", id).put("report_v", 1)
+                .put("days", days).put("today", breakdown(report.today))
+                .put("week", breakdown(report.week))
+                .put("since", report.since ?: JSONObject.NULL)
+        }
+
         private fun dispatch(request: JSONObject): JSONObject {
             check(live())
             val supplied = request.getString("token")
@@ -277,6 +303,7 @@ internal object LanPilot {
             val authenticated = credential
             check(authenticated != null && equal(authenticated, supplied))
             if (op == "status") { check(request.length() == 2); return state() }
+            if (op == "usage") { check(request.length() == 2); return usageReport() }
             if (op == "command") {
                 check(request.length() == 3)
                 fun map(obj: JSONObject): Map<String, Any> = obj.keys().asSequence().associateWith { key ->

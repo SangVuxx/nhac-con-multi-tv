@@ -70,6 +70,7 @@ class GuardService : Service() {
                 .setShowWhen(false).setOngoing(true).setContentIntent(pending).build()
             if (Build.VERSION.SDK_INT >= 34) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             else startForeground(1, note)
+            store.initializeUsageHistory()
             handler.post(ticker)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Không được phép chạy dịch vụ", e)
@@ -98,6 +99,7 @@ class GuardService : Service() {
     @Suppress("DEPRECATION")
     private fun poll() {
         val now = Calendar.getInstance()
+        store.initializeUsageHistory(now)
         val wall = now.timeInMillis
         val elapsed = SystemClock.elapsedRealtime()
         val step = elapsed - lastTick
@@ -145,7 +147,7 @@ class GuardService : Service() {
         val unrestricted = day.free || store.expiry == Store.SOFT_ONLY
         if (counting && !blocked && reason == null && !restart && step in 1..3000) {
             val before = day.remainingMs
-            store.addUsage(if (unrestricted) step else minOf(step, before), now)
+            store.addUsage(if (unrestricted) step else minOf(step, before), now, selected)
             day = store.today(now)
             reason = store.reason(now, day)
             if (!day.free && GuardLogic.warning(before, day.remainingMs, store.warningMinutes)) windows.warn()
