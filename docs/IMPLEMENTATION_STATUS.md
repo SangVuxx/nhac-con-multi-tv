@@ -5,11 +5,12 @@
 - [PR #1](https://github.com/SangVuxx/nhac-con-multi-tv/pull/1) Android CI, build lint và APK debug; [PR #2](https://github.com/SangVuxx/nhac-con-multi-tv/pull/2) lõi 5 lệnh theo ngày (chưa nối runtime).
 - [CI main 42739f0](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52681986141) thành công: Android build/lint/unit, 33 Python tests, 19 JVM tests; APK debug có trong Artifacts. Chưa phải bản release, chưa thử TV vật lý.
 - Không mở quyền mạng TV trong baseline; không có Cloud bắt buộc.
+- [PR #10](https://github.com/SangVuxx/nhac-con-multi-tv/pull/10) đã merge: plan v1.1 Firebase Spark, Firestore rules/SDK-neutral DailyWireCodec. [CI Android/JVM/Python](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52696615766) và [Firestore Emulator CI](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52696615808) xanh: 15 Rules tests, 9 wire-codec tests, giữ 33 Python + 19 command JVM. Không có runtime SDK hoặc project production.
 
 ## Nhánh phát triển chưa kích hoạt runtime
 - [PR #8](https://github.com/SangVuxx/nhac-con-multi-tv/pull/8): SQLite transaction adapter. [CI](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682375800) và [Android instrumentation](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682375874) thành công; Store.kt, GuardService và Settings chưa chuyển sang cùng kho transactional.
 - [PR #9](https://github.com/SangVuxx/nhac-con-multi-tv/pull/9): lõi pairing QR. [CI](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52682654081) thành công; chưa có UI QR, TLS, discovery, LAN endpoint hoặc credential persistence.
-- Chủ dự án đã duyệt Firebase Spark miễn phí, thay FastAPI/PostgreSQL trong kế hoạch v1. Cấu hình Rules/Emulator và contract Cloud đang được chuẩn bị độc lập, chỉ hỗ trợ 5 loại lệnh đã có lõi; chưa nối SDK vào app hoặc deploy project thật. Không coi việc tạo Rules là Cloud đã hoạt động.
+- Chủ dự án đã duyệt Firebase Spark miễn phí, thay FastAPI/PostgreSQL trong kế hoạch v1. Rules/Emulator và codec Cloud chỉ hỗ trợ 5 loại lệnh đã có lõi; chưa nối SDK vào app hoặc deploy project thật. Thêm một test tích hợp Auth + Firestore SDK Emulator với tài khoản fixture và hai anonymous TV, tổng 16/16 Firebase tests đạt local; không coi receipt fixture là TV đã thi hành.
 
 ## Gate kế tiếp
 1. Nghiệm thu hồi quy baseline trên TV thật; tích hợp SQLite với mọi local writers, migration/rollback và durable receipt (TV-02).

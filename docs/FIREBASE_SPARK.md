@@ -44,7 +44,7 @@
 
 Heartbeat khoảng 120s khi hoạt động, chậm hơn khi idle; ghi ngay chuyển trạng thái quan trọng có debounce, không mỗi giây. Với giả định 5 TV online 24h, heartbeat đơn thuần = 5 × 720 = 3.600 writes/ngày; 10 TV = 7.200. Chưa tính command, receipt, ảnh hưởng auth/rules reads, reconnect, index/metadata, admin dashboard listeners, reports, hoặc nhiều gia đình dùng chung project. Đơn vị read/write thực tế phải đo trước pilot; không suy ra số TV tối đa chỉ từ phép tính. Dùng listener giới hạn, tạm dừng khi màn admin rời foreground, báo trạng thái stale sau ~5 phút, backoff khi RESOURCE_EXHAUSTED/UNAVAILABLE. Cloud báo unavailable, không ảnh hưởng quota local, không bỏ qua time limit vì Cloud lỗi.
 
-Trước pilot: Security Rules Emulator test, real TV/LAN gate, Auth emulator/SDK integration, review abuse/billing giới hạn Spark, App Check khả dụng, retention/delete/export, privacy consent, offline/backoff/reconnect E2E. Không commit project credentials; CI dùng demo project. Không publish app hoặc deploy rules production cho đến khi gate qua.
+Trước pilot: Security Rules Emulator test và Auth+Firestore SDK Emulator flow đã có (fixture receipt, không phải Android execution); vẫn cần real TV/LAN gate, Auth/Firestore SDK Android & Flutter integration, Google Sign-In thực tế, review abuse/billing giới hạn Spark, App Check khả dụng, retention/delete/export, privacy consent, offline/backoff/reconnect E2E. Không commit project credentials; CI dùng demo project. Không publish app hoặc deploy rules production cho đến khi gate qua.
 
 ## Tài liệu chính thức
 - https://firebase.google.com/docs/emulator-suite/connect_firestore
