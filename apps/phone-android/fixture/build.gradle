@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'vn.nhaccon.fixture'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'vn.nhaccon.fixture.game'
+        minSdk 26
+        targetSdk 30
+        versionCode 1
+        versionName '1.0-test-only'
+    }
+}
