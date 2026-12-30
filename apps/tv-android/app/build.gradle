@@ -3,7 +3,12 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Explicitly enabled only for the isolated Android + Firebase Emulator Suite CI job.
+def firebaseEmulatorTests = providers.gradleProperty('firebaseEmulatorTests').isPresent()
 def transactionalStoreTests = providers.gradleProperty('transactionalStoreTests').isPresent()
+if (firebaseEmulatorTests && transactionalStoreTests) {
+    throw new GradleException('Choose one isolated instrumentation variant at a time')
+}
 android {
     namespace 'vn.nhaccon.multitv.tv'
     compileSdk 35
@@ -13,6 +18,7 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
+        buildConfigField 'boolean', 'FIREBASE_EMULATOR_TEST', 'false'
         buildConfigField 'boolean', 'TRANSACTIONAL_STORE', 'false'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
@@ -39,6 +45,14 @@ android {
             matchingFallbacks = ['debug']
             debuggable true
         }
+        if (firebaseEmulatorTests) {
+            firebaseEmulator {
+                initWith firebaseDebug
+                applicationIdSuffix '.emulator'
+                matchingFallbacks = ['firebaseDebug', 'debug']
+                buildConfigField 'boolean', 'FIREBASE_EMULATOR_TEST', 'true'
+            }
+        }
         if (transactionalStoreTests) {
             transactionDebug {
                 initWith debug
@@ -53,6 +67,15 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    if (firebaseEmulatorTests) {
+        testBuildType 'firebaseEmulator'
+        sourceSets {
+            firebaseEmulator {
+                // Share SDK bridge sources, never the real config asset.
+                java.srcDir 'src/firebaseDebug/java'
+            }
         }
     }
     if (transactionalStoreTests) testBuildType 'transactionDebug'
@@ -70,5 +93,10 @@ dependencies {
     firebaseDebugImplementation platform('com.google.firebase:firebase-bom:34.1.0')
     firebaseDebugImplementation 'com.google.firebase:firebase-auth'
     firebaseDebugImplementation 'com.google.firebase:firebase-firestore'
+    if (firebaseEmulatorTests) {
+        firebaseEmulatorImplementation platform('com.google.firebase:firebase-bom:34.1.0')
+        firebaseEmulatorImplementation 'com.google.firebase:firebase-auth'
+        firebaseEmulatorImplementation 'com.google.firebase:firebase-firestore'
+    }
     testFirebaseDebugImplementation 'org.json:json:20240303'
 }

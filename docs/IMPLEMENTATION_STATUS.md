@@ -16,9 +16,15 @@
 
 ## Xác minh Firebase thật — 30/12/2026
 - Console: Spark 0 đồng/tháng, Standard `(default)` Singapore, Production; Email/Password + Anonymous Enabled.
-- [PR #12](https://github.com/SangVuxx/nhac-con-multi-tv/pull/12) CI xanh tại head `3877fa3`: [Android Firebase build/lint/unit và manifest](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52701373149), [CI baseline](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52701373197), [Auth/Firestore Emulator](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52701373083).
+- [PR #12](https://github.com/SangVuxx/nhac-con-multi-tv/pull/12) đã merge vào main tại `758853a`; CI SDK ban đầu xanh tại head `3877fa3`: [Android Firebase build/lint/unit và manifest](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52701373149), [CI baseline](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52701373197), [Auth/Firestore Emulator](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52701373083).
 - Probe REST bằng config Android đã xác minh: 5/5 checks thành công, tài khoản Auth tạm đã xóa. Firestore vẫn chặn đọc tới họ đường dẫn family ngẫu nhiên và chính binding của TV chưa đăng ký; không ghi document. [Biên bản chi tiết](FIREBASE_PRODUCTION_SMOKE.md).
 - Không cấp quyền Firestore app runtime, không deploy staged Rules, không kiểm thử end-to-end trên thiết bị vật lý. Không có config, UID, token, response body hoặc khóa nào trong commit.
+
+## Tiến độ tiếp theo
+- [PR #13](https://github.com/SangVuxx/nhac-con-multi-tv/pull/13) đã merge tại `ca9720f`; [Android SDK integration](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52705465422) chạy thật một integration test trên API 30 với hai UID TV, enrollment, candidate và revoke. Chưa thi hành lệnh hoặc ghi Store từ Cloud.
+- [PR #14](https://github.com/SangVuxx/nhac-con-multi-tv/pull/14) thử nối kho SQLite với Store trong package `.transaction` riêng, baseline và Firebase dev vẫn dùng SharedPreferences. [CI 52705336316](https://github.com/SangVuxx/nhac-con-multi-tv/actions/runs/52705336316) 10/10 Android tests xanh trước khi đồng bộ lại với #13; kiểm lại CI đúng head sau khi đồng bộ.
+- [PR #15](https://github.com/SangVuxx/nhac-con-multi-tv/pull/15) khởi tạo Flutter Admin cho demo emulator: auth, danh sách TV và thao tác 5 lệnh, trạng thái receipt. Cần Flutter CI + Android/iOS scaffold, thử SDK trên thiết bị. Không có APK hoặc tính năng production.
+- Local 42 Python, 29 JVM trên nhánh SQLite và 16/16 Auth/Firestore Emulator pass; smoke REST thật 5/5. Không bật Billing, không deploy Firestore Rules app.
 
 ## Gate kế tiếp
 1. Nghiệm thu hồi quy baseline trên TV thật; tích hợp SQLite với mọi local writers, migration/rollback và durable receipt (TV-02).
