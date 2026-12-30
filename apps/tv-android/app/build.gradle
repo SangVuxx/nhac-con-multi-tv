@@ -103,6 +103,13 @@ android {
     }
     if (transactionalStoreTests) testBuildType 'transactionDebug'
     if (lanPilotTests) testBuildType 'lanPilot'
+    packaging {
+        resources {
+            // Multi-release Bouncy Castle jars carry duplicate OSGi metadata.
+            // Exclude only this non-runtime manifest; retain license resources.
+            excludes += 'META-INF/versions/**/OSGI-INF/MANIFEST.MF'
+        }
+    }
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
