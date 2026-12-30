@@ -1,0 +1,236 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function exact(d, fields) {
+      return d is map && d.keys().hasAll(fields) && d.keys().hasOnly(fields);
+    }
+    function uuid(s) {
+      return s is string && s.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+    }
+    function uid(s) {
+      return s is string && s.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+    function name(s) {
+      return s is string && s.size() >= 1 && s.size() <= 80;
+    }
+    function bounded(n, low, high) {
+      return n is int && n >= low && n <= high;
+    }
+    function seconds(n) {
+      return bounded(n, 0, 253402300799);
+    }
+    function day(s) {
+      // Actual Gregorian date and target TV date are checked in the TV processor.
+      return s is string && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+    function parent() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com'];
+    }
+    function tv() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function owner(family) {
+      return parent() && request.auth.uid == family;
+    }
+    function familyPath(family) {
+      return /databases/$(database)/documents/families/$(family);
+    }
+    function memberPath(family, actor) {
+      return /databases/$(database)/documents/families/$(family)/members/$(actor);
+    }
+    function admin(family) {
+      return owner(family) || (parent()
+        && get(memberPath(family, request.auth.uid)).data.role == 'admin'
+        && get(memberPath(family, request.auth.uid)).data.active == true);
+    }
+    function devicePath(family, device) {
+      return /databases/$(database)/documents/families/$(family)/devices/$(device);
+    }
+    function bindingPath(device) {
+      return /databases/$(database)/documents/tvBindings/$(device);
+    }
+    function offerPath(family, device) {
+      return /databases/$(database)/documents/families/$(family)/enrollments/$(device);
+    }
+    function currentDevice(family, device) {
+      return get(devicePath(family, device)).data;
+    }
+    function ownTv(family, device) {
+      return tv() && request.auth.uid == device
+        && get(bindingPath(device)).data.family_uid == family
+        && currentDevice(family, device).active == true;
+    }
+    function liveOffer(family, device, deviceId) {
+      let offer = get(offerPath(family, device)).data;
+      return exists(familyPath(family)) && offer.device_id == deviceId
+        && offer.expires_at > request.time;
+    }
+    function limited() {
+      return request.query.limit != null && request.query.limit <= 50;
+    }
+
+    // Immutable, globally unique binding per Firebase TV UID; both documents
+    // must be created in the same batch. No admin may impersonate the TV.
+    match /tvBindings/{device} {
+      allow get: if tv() && request.auth.uid == device;
+      allow create: if tv() && request.auth.uid == device
+        && exact(request.resource.data, ['family_uid', 'device_id'])
+        && uid(request.resource.data.family_uid)
+        && uuid(request.resource.data.device_id)
+        && liveOffer(request.resource.data.family_uid, device, request.resource.data.device_id)
+        && !exists(devicePath(request.resource.data.family_uid, device))
+        && getAfter(devicePath(request.resource.data.family_uid, device)).data.device_id ==
+           request.resource.data.device_id
+        && getAfter(devicePath(request.resource.data.family_uid, device)).data.active == true;
+      allow list, update, delete: if false;
+    }
+
+    match /families/{family} {
+      allow get: if admin(family);
+      allow create: if owner(family)
+        && exact(request.resource.data, ['schema_version', 'name', 'created_at'])
+        && request.resource.data.schema_version is int && request.resource.data.schema_version == 1 && name(request.resource.data.name)
+        && request.resource.data.created_at == request.time;
+      allow update: if owner(family)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && name(request.resource.data.name);
+      allow list, delete: if false;
+
+      match /members/{actor} {
+        // TV can verify a single actor's live membership before executing.
+        // It cannot enumerate members.
+        allow get: if admin(family)
+          || (tv() && ownTv(family, request.auth.uid));
+        allow list: if owner(family) && limited();
+        allow create, update: if owner(family) && exists(familyPath(family))
+          && uid(actor) && actor != family
+          && exact(request.resource.data, ['role', 'active'])
+          && request.resource.data.role == 'admin'
+          && request.resource.data.active is bool;
+        allow delete: if owner(family);
+      }
+
+      match /enrollments/{device} {
+        // Owner opens the invitation only after a locally confirmed pairing.
+        // TV reads the precise path learned over that authenticated LAN channel.
+        allow get: if owner(family) || (tv() && request.auth.uid == device);
+        allow list: if owner(family) && limited();
+        allow create: if owner(family) && exists(familyPath(family)) && uid(device)
+          && !exists(bindingPath(device))
+          && exact(request.resource.data, ['device_id', 'created_at', 'expires_at'])
+          && uuid(request.resource.data.device_id)
+          && request.resource.data.created_at == request.time
+          && request.resource.data.expires_at is timestamp
+          && request.resource.data.expires_at > request.time
+          && request.resource.data.expires_at <= request.time + duration.value(120, 's');
+        allow update: if false;
+        allow delete: if owner(family);
+      }
+
+      match /devices/{device} {
+        allow get: if admin(family) || ownTv(family, device);
+        allow list: if admin(family) && limited();
+        allow create: if tv() && request.auth.uid == device
+          && exact(request.resource.data, ['device_id', 'name', 'active', 'created_at'])
+          && name(request.resource.data.name) && uuid(request.resource.data.device_id)
+          && request.resource.data.active == true
+          && request.resource.data.created_at == request.time
+          && liveOffer(family, device, request.resource.data.device_id)
+          && !exists(bindingPath(device))
+          && getAfter(bindingPath(device)).data.family_uid == family
+          && getAfter(bindingPath(device)).data.device_id == request.resource.data.device_id;
+
+        // Revocation is monotonic. New enrollment requires a new TV UID,
+        // local confirmation and a fresh offer; it cannot resurrect a revoked UID.
+        allow update: if (owner(family)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'active'])
+          && name(request.resource.data.name) && request.resource.data.active is bool
+          && (resource.data.active == true || request.resource.data.active == false))
+          || (ownTv(family, device)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+          && request.resource.data.active == false);
+        allow delete: if false;
+
+        function commandShape(c, commandId) {
+          return exact(c, ['schema_version', 'command_id', 'device_id', 'issued_at',
+                            'expires_at', 'type', 'payload', 'target_local_date'])
+            && c.schema_version is int && c.schema_version == 1 && uuid(commandId) && c.command_id == commandId
+            && c.device_id == currentDevice(family, device).device_id
+            && seconds(c.issued_at) && seconds(c.expires_at)
+            && c.expires_at > c.issued_at && c.expires_at - c.issued_at <= 120
+            && timestamp.value(c.issued_at * 1000) <= request.time + duration.value(30, 's')
+            && timestamp.value(c.expires_at * 1000) > request.time
+            && timestamp.value(c.expires_at * 1000) <= request.time + duration.value(150, 's')
+            && day(c.target_local_date)
+            && ((c.type == 'GRANT_MINUTES' && exact(c.payload, ['minutes'])
+                && c.payload.minutes in [15, 30, 60] && c.payload.minutes is int)
+              || (c.type == 'SET_MANUAL_LOCK' && exact(c.payload, ['enabled'])
+                && c.payload.enabled is bool)
+              || (c.type in ['FREE_TODAY', 'RESET_TODAY', 'END_BREAK']
+                && exact(c.payload, [])));
+        }
+        match /commands/{commandId} {
+          allow get: if admin(family) || ownTv(family, device);
+          allow list: if (admin(family) || ownTv(family, device)) && limited();
+          // Firestore proves the authenticated creator, not a caller-supplied role.
+          // No command mutation and no admin-created receipt.
+          allow create: if admin(family) && currentDevice(family, device).active == true
+            && exact(request.resource.data, ['actor_uid', 'created_at', 'command'])
+            && request.resource.data.actor_uid == request.auth.uid
+            && request.resource.data.created_at == request.time
+            && commandShape(request.resource.data.command, commandId);
+          allow update, delete: if false;
+        }
+
+        function commandPath(commandId) {
+          return /databases/$(database)/documents/families/$(family)/devices/$(device)/commands/$(commandId);
+        }
+        function receiptShape(r, commandId) {
+          let c = get(commandPath(commandId)).data.command;
+          return exact(r, ['schema_version', 'command_id', 'device_id', 'status',
+                            'policy_revision', 'finished_at', 'reason'])
+            && r.schema_version is int && r.schema_version == 1 && r.command_id == commandId
+            && uuid(commandId) && r.device_id == c.device_id
+            && bounded(r.policy_revision, 0, 9007199254740991)
+            && seconds(r.finished_at)
+            && timestamp.value(r.finished_at * 1000) <= request.time + duration.value(30, 's')
+            && ((r.status == 'applied' && r.reason == 'ok' && r.finished_at < c.expires_at
+                 && r.finished_at >= c.issued_at - 30)
+              || (r.status == 'expired' && r.reason == 'expired' && r.finished_at >= c.expires_at)
+              || (r.status == 'rejected' && r.reason in
+                   ['future_timestamp', 'invalid_ttl', 'wrong_day', 'id_reused']));
+        }
+        match /receipts/{commandId} {
+          allow get: if admin(family) || ownTv(family, device);
+          allow list: if (admin(family) || ownTv(family, device)) && limited();
+          allow create: if ownTv(family, device)
+            && exact(request.resource.data, ['received_at', 'receipt'])
+            && request.resource.data.received_at == request.time
+            && receiptShape(request.resource.data.receipt, commandId);
+          allow update, delete: if false;
+        }
+
+        match /state/{snapshot} {
+          allow get: if snapshot == 'current' && (admin(family) || ownTv(family, device));
+          allow create, update: if snapshot == 'current' && ownTv(family, device)
+            && exact(request.resource.data, ['updated_at', 'local_date', 'used_seconds',
+                  'remaining_seconds', 'policy_revision', 'manual_lock'])
+            && request.resource.data.updated_at == request.time
+            && day(request.resource.data.local_date)
+            && bounded(request.resource.data.used_seconds, 0, 172800)
+            && (request.resource.data.remaining_seconds == null
+                || bounded(request.resource.data.remaining_seconds, 0, 9007199254740991))
+            && bounded(request.resource.data.policy_revision, 0, 9007199254740991)
+            && request.resource.data.manual_lock is bool;
+          allow list, delete: if false;
+        }
+      }
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

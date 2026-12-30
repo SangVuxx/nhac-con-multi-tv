@@ -11,5 +11,6 @@ else
 fi
 "${COMPILER[@]}" -d "$TMP_DIR" \
   apps/tv-android/app/src/main/java/vn/nhaccon/multitv/tv/control/*.java \
-  tests/jvm/DailyCommandTest.java
+  tests/jvm/DailyCommandTest.java tests/jvm/DailyWireCodecTest.java
 java -cp "$TMP_DIR" DailyCommandTest
+java -cp "$TMP_DIR" DailyWireCodecTest

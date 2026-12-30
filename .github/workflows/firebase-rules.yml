@@ -1,0 +1,44 @@
+name: Firebase Firestore rules
+on:
+  push:
+    paths:
+      - 'infra/firebase/**'
+      - '.github/workflows/firebase-rules.yml'
+      - 'contracts/v1/**'
+  pull_request:
+    paths:
+      - 'infra/firebase/**'
+      - '.github/workflows/firebase-rules.yml'
+      - 'contracts/v1/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firestore-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra/firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned test tools
+        run: npm ci --no-audit --no-fund
+      - name: Test deployed rule semantics (local demo emulator only)
+        run: npm run test:emulator
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firebase-rules-diagnostics
+          path: |
+            infra/firebase/firestore-debug.log
+            infra/firebase/firebase-debug.log
+            infra/firebase/package-lock.json
+          if-no-files-found: warn
