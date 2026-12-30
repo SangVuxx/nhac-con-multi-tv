@@ -30,7 +30,9 @@ jobs:
           cp apps/phone-android/app/build/outputs/apk/debug/app-debug.apk dist/nhac-con-phone.apk
           BT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}/build-tools/35.0.0"
           "$BT/apksigner" verify --verbose dist/nhac-con-phone.apk
-          "$BT/aapt" dump badging dist/nhac-con-phone.apk | sed -n '1,15p'
+          "$BT/aapt" dump badging dist/nhac-con-phone.apk > /tmp/phone-badging.txt
+          sed -n '1,15p' /tmp/phone-badging.txt
+          grep -F "package: name='vn.nhaccon.multitv.phone.pilot' versionCode='3'" /tmp/phone-badging.txt
           "$BT/aapt" dump permissions dist/nhac-con-phone.apk
           ! "$BT/aapt" dump permissions dist/nhac-con-phone.apk | grep -E "android.permission.(INTERNET|QUERY_ALL_PACKAGES|READ_SMS|RECORD_AUDIO|CAMERA|ACCESS_FINE_LOCATION|BIND_ACCESSIBILITY_SERVICE)"
           sha256sum dist/nhac-con-phone.apk
