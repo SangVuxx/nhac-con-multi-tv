@@ -22,3 +22,10 @@ python -m unittest discover -s tests -v
 ```
 
 JSON schema is shared version 1. Code generation: `python contracts/generate_schemas.py`. CI verifies generated files are up to date. Breaking change requires a new schema version.
+
+## TV JVM command core
+
+Source: `apps/tv-android/app/src/main/java/vn/nhaccon/multitv/tv/control/`.
+This first pure Java module runs on the Android JVM and supports the five date-scoped actions. It implements UUID/date/timestamp validation, controller/device authorization, command fingerprinting and receipt replay, and preserves the original grant/reset/session semantics. The caller cannot supply a fingerprint. It deliberately has no socket listener, no credentials, no network permissions, and no adapter to real Android state yet.
+
+Run `./tests/run-jvm.sh` (full JDK 17 preferred); this compiles the module and runs 19 standalone conformance tests. The test adapter is an in-memory transaction model, **not** proof of Android disk durability. The next PR must add a transactional persistence adapter and ensure local GuardService/Settings writes and remote actions share the same source of truth. Read-only snapshots and revisioned policy updates are defined by the schemas but not implemented in this first JVM slice.
