@@ -49,3 +49,6 @@ captures/
 **/firebase_options.dart
 **/*service-account*.json
 **/*serviceAccount*.json
+
+# Generated Android pilot scaffold
+/apps/admin-mobile/android/
